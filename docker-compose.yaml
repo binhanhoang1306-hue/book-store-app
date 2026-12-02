@@ -1,0 +1,86 @@
+version: '3.8'
+
+services:
+  mysqldb:
+    image: mysql:8.0.38
+    platform: linux/amd64
+    container_name: nookbook-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQLDB_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQLDB_DATABASE:-bookstore}
+      MYSQL_USER: ${MYSQLDB_USER:-user}
+      MYSQL_PASSWORD: ${MYSQLDB_PASSWORD:-password}
+    ports:
+      - "${MYSQLDB_LOCAL_PORT:-3306}:3306"
+    volumes:
+      - mysqldata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u${MYSQLDB_USER:-user} -p${MYSQLDB_PASSWORD:-password}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: nookbook-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # Web UI
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8025/api/v2/messages || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  application:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nookbook-backend
+    restart: on-failure
+    depends_on:
+      mysqldb:
+        condition: service_healthy
+      mailhog:
+        condition: service_healthy
+    ports:
+      - "${SPRING_LOCAL_PORT:-8088}:8088"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysqldb:3306/${MYSQLDB_DATABASE:-bookstore}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: ${MYSQLDB_USER:-user}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQLDB_PASSWORD:-password}
+      SPRING_MAIL_HOST: mailhog
+      SPRING_MAIL_PORT: 1025
+      JWT_SECRET: ${JWT_SECRET:-9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-3600000}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      SERVER_PORT: 8088
+      SERVER_SERVLET_CONTEXT_PATH: /api
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8088/api/categories || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  frontend:
+    build:
+      context: ./nookbook
+      dockerfile: Dockerfile
+    container_name: nookbook-web
+    profiles:
+      - web
+    restart: unless-stopped
+    depends_on:
+      - application
+    ports:
+      - "80:80"
+
+volumes:
+  mysqldata:

@@ -1,0 +1,48 @@
+databaseChangeLog:
+  - changeSet:
+      id: update-orders-and-order-items
+      author: admin
+      changes:
+        - modifyDataType:
+            tableName: orders
+            columnName: status
+            newDataType: varchar(30)
+        - addColumn:
+            tableName: orders
+            columns:
+              - column:
+                  name: receiver_name
+                  type: varchar(255)
+              - column:
+                  name: phone
+                  type: varchar(30)
+              - column:
+                  name: note
+                  type: varchar(500)
+              - column:
+                  name: payment_method
+                  type: varchar(30)
+                  defaultValue: COD
+                  constraints:
+                    nullable: false
+              - column:
+                  name: payment_status
+                  type: varchar(30)
+                  defaultValue: UNPAID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: shipping_fee
+                  type: decimal(38,2)
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addColumn:
+            tableName: order_items
+            columns:
+              - column:
+                  name: book_title
+                  type: varchar(255)
+              - column:
+                  name: cover_image
+                  type: varchar(255)

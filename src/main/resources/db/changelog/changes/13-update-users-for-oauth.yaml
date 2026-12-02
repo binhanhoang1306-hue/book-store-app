@@ -1,0 +1,60 @@
+databaseChangeLog:
+  - changeSet:
+      id: update-users-for-oauth
+      author: admin
+      changes:
+        - dropNotNullConstraint:
+            tableName: users
+            columnName: password
+            columnDataType: varchar(60)
+        - addColumn:
+            tableName: users
+            columns:
+              - column:
+                  name: auth_provider
+                  type: varchar(20)
+                  defaultValue: LOCAL
+                  constraints:
+                    nullable: false
+              - column:
+                  name: provider_id
+                  type: varchar(255)
+              - column:
+                  name: phone
+                  type: varchar(30)
+        - addUniqueConstraint:
+            tableName: users
+            columnNames: auth_provider, provider_id
+            constraintName: uq_users_auth_provider_id
+  - changeSet:
+      id: create-password-reset-tokens-table
+      author: admin
+      changes:
+        - createTable:
+            tableName: password_reset_tokens
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: token
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: user_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_password_reset_tokens_user
+                    references: users(id)
+              - column:
+                  name: expiry_date
+                  type: datetime
+                  constraints:
+                    nullable: false

@@ -1,0 +1,185 @@
+package com.example.bookstore.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.example.bookstore.dto.user.ChangePasswordRequestDto;
+import com.example.bookstore.dto.user.UpdateProfileRequestDto;
+import com.example.bookstore.dto.user.UserLoginResponseDto;
+import com.example.bookstore.dto.user.UserProfileDto;
+import com.example.bookstore.dto.user.UserRegistrationRequestDto;
+import com.example.bookstore.dto.user.UserResponseDto;
+import com.example.bookstore.exception.RegistrationException;
+import com.example.bookstore.mapper.UserMapper;
+import com.example.bookstore.model.Role;
+import com.example.bookstore.model.User;
+import com.example.bookstore.repository.role.RoleRepository;
+import com.example.bookstore.repository.user.PasswordResetTokenRepository;
+import com.example.bookstore.repository.user.UserRepository;
+import com.example.bookstore.security.JwtUtil;
+import com.example.bookstore.security.oauth.OAuthTokenVerifier;
+import com.example.bookstore.security.oauth.OAuthUserInfo;
+import com.example.bookstore.service.impl.UserServiceImpl;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+@ExtendWith(MockitoExtension.class)
+class UserServiceTest {
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private RoleRepository roleRepository;
+    @Mock
+    private UserMapper userMapper;
+    @Mock
+    private PasswordEncoder passwordEncoder;
+    @Mock
+    private JwtUtil jwtUtil;
+    @Mock
+    private OAuthTokenVerifier oauthTokenVerifier;
+    @Mock
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+    @Mock
+    private ShoppingCartService shoppingCartService;
+    @Mock
+    private Optional<JavaMailSender> mailSender;
+
+    @InjectMocks
+    private UserServiceImpl userService;
+
+    private User user;
+    private Role userRole;
+
+    @BeforeEach
+    void setUp() {
+        userRole = new Role();
+        userRole.setId(1L);
+        userRole.setRole(Role.RoleName.USER);
+
+        user = new User();
+        user.setId(1L);
+        user.setEmail("reader@bookapp.com");
+        user.setPassword("encodedPassword");
+        user.setFirstName("Minh");
+        user.setLastName("Anh");
+        user.setAuthProvider(User.AuthProvider.LOCAL);
+        user.setRoles(new HashSet<>(Collections.singletonList(userRole)));
+    }
+
+    @Test
+    @DisplayName("Register new user successfully")
+    void register_ValidRequest_ReturnsUserDto() throws RegistrationException {
+        final UserRegistrationRequestDto requestDto = new UserRegistrationRequestDto();
+        requestDto.setEmail("reader@bookapp.com");
+        requestDto.setPassword("password123");
+        requestDto.setRepeatPassword("password123");
+        requestDto.setFirstName("Minh");
+        requestDto.setLastName("Anh");
+
+        when(userRepository.existsByEmail(requestDto.getEmail())).thenReturn(false);
+        when(userMapper.toModel(requestDto)).thenReturn(user);
+        when(passwordEncoder.encode(requestDto.getPassword())).thenReturn("encodedPassword");
+        when(roleRepository.findByRole(Role.RoleName.USER)).thenReturn(Optional.of(userRole));
+        when(userRepository.save(any(User.class))).thenReturn(user);
+
+        final UserResponseDto responseDto = new UserResponseDto(
+                1L, requestDto.getEmail(), "Minh", "Anh", null);
+        when(userMapper.toDto(user)).thenReturn(responseDto);
+
+        final UserResponseDto actual = userService.register(requestDto);
+        assertNotNull(actual);
+        assertEquals(requestDto.getEmail(), actual.email());
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    @DisplayName("Update user profile successfully")
+    void updateProfile_ValidRequest_ReturnsUpdatedDto() {
+        final UpdateProfileRequestDto requestDto = new UpdateProfileRequestDto(
+                "Nguyễn", "Bình", "0912345678", "Hà Nội");
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+
+        final UserProfileDto profileDto = new UserProfileDto(
+                1L, user.getEmail(), "Nguyễn", "Bình", "0912345678", "Hà Nội",
+                Set.of("ROLE_USER"), "LOCAL");
+        when(userMapper.toProfileDto(user)).thenReturn(profileDto);
+
+        final UserProfileDto actual = userService.updateProfile(1L, requestDto);
+        assertNotNull(actual);
+        assertEquals("Nguyễn", actual.firstName());
+    }
+
+    @Test
+    @DisplayName("Change password for OAuth account throws IllegalArgumentException")
+    void changePassword_OAuthAccount_ThrowsException() {
+        user.setAuthProvider(User.AuthProvider.GOOGLE);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        final ChangePasswordRequestDto requestDto = new ChangePasswordRequestDto(
+                "any", "newpass", "newpass");
+
+        assertThrows(IllegalArgumentException.class, () ->
+                userService.changePassword(1L, requestDto));
+    }
+
+    @Test
+    @DisplayName("OAuth Google Login: Create new user if not exists")
+    void loginWithOAuth_GoogleNewUser_ReturnsLoginResponse() {
+        final OAuthUserInfo oauthInfo = new OAuthUserInfo(
+                "google-123", "new@gmail.com", "Google User", "Google", "User");
+        when(oauthTokenVerifier.verify("validGoogleIdToken", User.AuthProvider.GOOGLE))
+                .thenReturn(oauthInfo);
+        when(userRepository.findByAuthProviderAndProviderId(
+                User.AuthProvider.GOOGLE, "google-123")).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("new@gmail.com")).thenReturn(Optional.empty());
+        when(roleRepository.findByRole(Role.RoleName.USER)).thenReturn(Optional.of(userRole));
+        when(userRepository.save(any(User.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(jwtUtil.generateToken(any(), any(), any())).thenReturn("generatedJwtToken");
+
+        final UserLoginResponseDto response = userService.loginWithOAuth(
+                "validGoogleIdToken", User.AuthProvider.GOOGLE);
+
+        assertNotNull(response);
+        assertEquals("generatedJwtToken", response.token());
+        assertEquals(1, response.roles().size());
+        assertEquals("USER", response.roles().iterator().next());
+    }
+
+    @Test
+    @DisplayName("OAuth Google Login: Reject linking to admin account")
+    void loginWithOAuth_MatchesAdminAccount_ThrowsSecurityException() {
+        final OAuthUserInfo oauthInfo = new OAuthUserInfo(
+                "google-admin", "admin@bookapp.com", "Admin User", "Admin", "User");
+        final Role adminRole = new Role();
+        adminRole.setRole(Role.RoleName.ADMIN);
+        final User adminUser = new User();
+        adminUser.setEmail("admin@bookapp.com");
+        adminUser.setRoles(Set.of(adminRole));
+
+        when(oauthTokenVerifier.verify("adminToken", User.AuthProvider.GOOGLE))
+                .thenReturn(oauthInfo);
+        when(userRepository.findByAuthProviderAndProviderId(
+                User.AuthProvider.GOOGLE, "google-admin")).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("admin@bookapp.com")).thenReturn(Optional.of(adminUser));
+
+        assertThrows(IllegalArgumentException.class, () ->
+                userService.loginWithOAuth("adminToken", User.AuthProvider.GOOGLE));
+    }
+}

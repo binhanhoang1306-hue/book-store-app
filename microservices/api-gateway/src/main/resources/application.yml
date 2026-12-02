@@ -1,0 +1,104 @@
+server:
+  port: ${SERVER_PORT:8088}
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+      routes:
+        # 1. User Service
+        - id: user-service
+          uri: ${USER_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/auth/**,/api/users/**
+        - id: user-service-docs
+          uri: ${USER_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/v3/api-docs/user-service
+          filters:
+            - SetPath=/api/v3/api-docs
+
+        # 2. Catalog Service (Books & Categories)
+        - id: catalog-service
+          uri: ${CATALOG_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/books/**,/api/categories/**
+        - id: catalog-service-docs
+          uri: ${CATALOG_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/v3/api-docs/catalog-service
+          filters:
+            - SetPath=/api/v3/api-docs
+
+        # 3. Cart Service
+        - id: cart-service
+          uri: ${CART_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api/cart/**
+        - id: cart-service-docs
+          uri: ${CART_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/v3/api-docs/cart-service
+          filters:
+            - SetPath=/api/v3/api-docs
+
+        # 4. Order Service
+        - id: order-service
+          uri: ${ORDER_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/orders/**,/api/admin/**
+        - id: order-service-docs
+          uri: ${ORDER_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/v3/api-docs/order-service
+          filters:
+            - SetPath=/api/v3/api-docs
+
+        # 5. Engagement Service (Notifications & Favorites)
+        - id: engagement-service
+          uri: ${ENGAGEMENT_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/api/notifications/**,/api/favorites/**
+        - id: engagement-service-docs
+          uri: ${ENGAGEMENT_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/v3/api-docs/engagement-service
+          filters:
+            - SetPath=/api/v3/api-docs
+
+springdoc:
+  swagger-ui:
+    path: /api/swagger-ui.html
+    urls:
+      - name: User Service
+        url: /v3/api-docs/user-service
+      - name: Catalog Service
+        url: /v3/api-docs/catalog-service
+      - name: Cart Service
+        url: /v3/api-docs/cart-service
+      - name: Order Service
+        url: /v3/api-docs/order-service
+      - name: Engagement Service
+        url: /v3/api-docs/engagement-service
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

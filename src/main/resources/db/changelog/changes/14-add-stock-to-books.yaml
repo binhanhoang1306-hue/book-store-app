@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - changeSet:
+      id: add-stock-to-books
+      author: admin
+      changes:
+        - addColumn:
+            tableName: books
+            columns:
+              - column:
+                  name: stock
+                  type: int
+                  defaultValueNumeric: 10
+                  constraints:
+                    nullable: false

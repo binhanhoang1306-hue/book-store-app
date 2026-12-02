@@ -1,0 +1,1293 @@
+databaseChangeLog:
+  - changeSet:
+      id: 17-seed-users
+      author: nookbook
+      changes:
+        - insert:
+            tableName: users
+            columns:
+              - column:
+                  name: email
+                  value: "admin@bookapp.com"
+              - column:
+                  name: password
+                  value: "$2a$10$50mtJjNLXIidJyIMCtqk0e5sQl6g7pNr1JYnxKPiCM7FPe.iHlUCe"
+              - column:
+                  name: first_name
+                  value: "Quáº£n trá»‹"
+              - column:
+                  name: last_name
+                  value: "NookBook"
+              - column:
+                  name: shipping_address
+                  value: "Trá»¥ sá»Ÿ NookBook, Quáº­n 1, TP.HCM"
+              - column:
+                  name: phone
+                  value: "0901234567"
+              - column:
+                  name: auth_provider
+                  value: "LOCAL"
+        - insert:
+            tableName: users_roles
+            columns:
+              - column:
+                  name: user_id
+                  valueComputed: "(SELECT id FROM users WHERE email = 'admin@bookapp.com')"
+              - column:
+                  name: role_id
+                  valueComputed: "(SELECT id FROM roles WHERE role = 'ADMIN')"
+        - insert:
+            tableName: users
+            columns:
+              - column:
+                  name: email
+                  value: "user@bookapp.com"
+              - column:
+                  name: password
+                  value: "$2a$10$50mtJjNLXIidJyIMCtqk0e5sQl6g7pNr1JYnxKPiCM7FPe.iHlUCe"
+              - column:
+                  name: first_name
+                  value: "Minh Anh"
+              - column:
+                  name: last_name
+                  value: "Nguyá»…n"
+              - column:
+                  name: shipping_address
+                  value: "28 Nguyá»…n TrÃ£i, Báº¿n ThÃ nh, Quáº­n 1, TP.HCM"
+              - column:
+                  name: phone
+                  value: "0987654321"
+              - column:
+                  name: auth_provider
+                  value: "LOCAL"
+        - insert:
+            tableName: users_roles
+            columns:
+              - column:
+                  name: user_id
+                  valueComputed: "(SELECT id FROM users WHERE email = 'user@bookapp.com')"
+              - column:
+                  name: role_id
+                  valueComputed: "(SELECT id FROM roles WHERE role = 'USER')"
+
+  - changeSet:
+      id: 17-seed-categories
+      author: nookbook
+      changes:
+        - insert:
+            tableName: categories
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 1
+              - column:
+                  name: name
+                  value: "VÄƒn há»c"
+              - column:
+                  name: description
+                  value: "Nhá»¯ng tÃ¡c pháº©m kinh Ä‘iá»ƒn nuÃ´i dÆ°á»¡ng tÃ¢m há»“n vÃ  má»Ÿ rá»™ng tháº¿ giá»›i quan."
+        - insert:
+            tableName: categories
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 2
+              - column:
+                  name: name
+                  value: "PhÃ¡t triá»ƒn báº£n thÃ¢n"
+              - column:
+                  name: description
+                  value: "Ká»¹ nÄƒng sá»‘ng, tÆ° duy tÃ­ch cá»±c vÃ  khai phÃ¡ tiá»m nÄƒng cÃ¡ nhÃ¢n."
+        - insert:
+            tableName: categories
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 3
+              - column:
+                  name: name
+                  value: "Kinh táº¿ & Kinh doanh"
+              - column:
+                  name: description
+                  value: "Kiáº¿n thá»©c tÃ i chÃ­nh, quáº£n trá»‹ doanh nghiá»‡p vÃ  khá»Ÿi nghiá»‡p Ä‘á»•i má»›i."
+        - insert:
+            tableName: categories
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 4
+              - column:
+                  name: name
+                  value: "Thiáº¿u nhi"
+              - column:
+                  name: description
+                  value: "Truyá»‡n tranh, cá»• tÃ­ch vÃ  truyá»‡n giÃ¡o dá»¥c nuÃ´i dÆ°á»¡ng tuá»•i thÆ¡."
+        - insert:
+            tableName: categories
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 5
+              - column:
+                  name: name
+                  value: "Lá»‹ch sá»­ & Triáº¿t há»c"
+              - column:
+                  name: description
+                  value: "KhÃ¡m phÃ¡ dÃ²ng cháº£y lá»‹ch sá»­ nhÃ¢n loáº¡i vÃ  chiá»u sÃ¢u triáº¿t lÃ½ sá»‘ng."
+        - insert:
+            tableName: categories
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 6
+              - column:
+                  name: name
+                  value: "Nghá»‡ thuáº­t & Thiáº¿t káº¿"
+              - column:
+                  name: description
+                  value: "Há»™i há»a, kiáº¿n trÃºc, nhiáº¿p áº£nh vÃ  nghá»‡ thuáº­t thá»‹ giÃ¡c Ä‘Æ°Æ¡ng Ä‘áº¡i."
+        - insert:
+            tableName: categories
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 7
+              - column:
+                  name: name
+                  value: "Khoa há»c & CÃ´ng nghá»‡"
+              - column:
+                  name: description
+                  value: "VÅ© trá»¥, cÃ´ng nghá»‡ thÃ´ng tin, trÃ­ tuá»‡ nhÃ¢n táº¡o vÃ  khoa há»c tá»± nhiÃªn."
+        - insert:
+            tableName: categories
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 8
+              - column:
+                  name: name
+                  value: "TÃ¢m lÃ½ há»c"
+              - column:
+                  name: description
+                  value: "Tháº¥u hiá»ƒu hÃ nh vi con ngÆ°á»i, cáº£m xÃºc vÃ  cÆ¡ cháº¿ tÃ¢m lÃ½."
+
+  - changeSet:
+      id: 17-seed-books
+      author: nookbook
+      changes:
+        # SÃ¡ch 1-5 (VÄƒn há»c)
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 1
+              - column:
+                  name: title
+                  value: "NhÃ  giáº£ kim"
+              - column:
+                  name: author
+                  value: "Paulo Coelho"
+              - column:
+                  name: isbn
+                  value: "9786045888947"
+              - column:
+                  name: price
+                  valueNumeric: 129000
+              - column:
+                  name: stock
+                  valueNumeric: 25
+              - column:
+                  name: description
+                  value: "HÃ nh trÃ¬nh theo Ä‘uá»•i Æ°á»›c mÆ¡ vÃ  láº¯ng nghe tiáº¿ng nÃ³i trÃ¡i tim cá»§a chÃ ng chÄƒn cá»«u Santiago."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 2
+              - column:
+                  name: title
+                  value: "CÃ¢y cam ngá»t cá»§a tÃ´i"
+              - column:
+                  name: author
+                  value: "JosÃ© Mauro de Vasconcelos"
+              - column:
+                  name: isbn
+                  value: "9786045893456"
+              - column:
+                  name: price
+                  valueNumeric: 110000
+              - column:
+                  name: stock
+                  valueNumeric: 30
+              - column:
+                  name: description
+                  value: "CÃ¢u chuyá»‡n cáº£m Ä‘á»™ng vá» cáº­u bÃ© ZezÃ© giÃ u trÃ­ tÆ°á»Ÿng tÆ°á»£ng nhÆ°ng thiáº¿u thá»‘n tÃ¬nh thÆ°Æ¡ng gia Ä‘Ã¬nh."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 3
+              - column:
+                  name: title
+                  value: "1984"
+              - column:
+                  name: author
+                  value: "George Orwell"
+              - column:
+                  name: isbn
+                  value: "9786045811122"
+              - column:
+                  name: price
+                  valueNumeric: 170000
+              - column:
+                  name: stock
+                  valueNumeric: 18
+              - column:
+                  name: description
+                  value: "Tiá»ƒu thuyáº¿t pháº£n Ä‘á»‹a Ä‘Ã ng kinh Ä‘iá»ƒn cáº£nh bÃ¡o vá» má»™t tháº¿ giá»›i bá»‹ giÃ¡m sÃ¡t vÃ  kiá»ƒm soÃ¡t tÆ° tÆ°á»Ÿng tuyá»‡t Ä‘á»‘i."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1543002588-bfa74002ed7e?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 4
+              - column:
+                  name: title
+                  value: "HoÃ ng tá»­ bÃ©"
+              - column:
+                  name: author
+                  value: "Antoine de Saint-ExupÃ©ry"
+              - column:
+                  name: isbn
+                  value: "9786045877731"
+              - column:
+                  name: price
+                  valueNumeric: 98000
+              - column:
+                  name: stock
+                  valueNumeric: 40
+              - column:
+                  name: description
+                  value: "TÃ¡c pháº©m báº¥t há»§ mang triáº¿t lÃ½ sÃ¢u sáº¯c vá» tÃ¬nh báº¡n, tÃ¬nh yÃªu vÃ  trÃ¡ch nhiá»‡m Ä‘á»‘i vá»›i nhá»¯ng gÃ¬ ta yÃªu thÆ°Æ¡ng."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1532012164546-f432f2e3777a?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 5
+              - column:
+                  name: title
+                  value: "Báº¯t tráº» Ä‘á»“ng xanh"
+              - column:
+                  name: author
+                  value: "J.D. Salinger"
+              - column:
+                  name: isbn
+                  value: "9786045855421"
+              - column:
+                  name: price
+                  valueNumeric: 135000
+              - column:
+                  name: stock
+                  valueNumeric: 15
+              - column:
+                  name: description
+                  value: "Bá»©c chÃ¢n dung chÃ¢n thá»±c vÃ  nhá»©c nhá»‘i vá» sá»± ná»•i loáº¡n vÃ  hoang mang tuá»•i trÆ°á»Ÿng thÃ nh qua cÃ¡i nhÃ¬n cá»§a Holden Caulfield."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1497633762265-9d179a990aa6?auto=format&fit=crop&w=400&q=80"
+
+        # SÃ¡ch 6-10 (PhÃ¡t triá»ƒn báº£n thÃ¢n)
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 6
+              - column:
+                  name: title
+                  value: "Äáº¯c nhÃ¢n tÃ¢m"
+              - column:
+                  name: author
+                  value: "Dale Carnegie"
+              - column:
+                  name: isbn
+                  value: "9786045822341"
+              - column:
+                  name: price
+                  valueNumeric: 125000
+              - column:
+                  name: stock
+                  valueNumeric: 50
+              - column:
+                  name: description
+                  value: "Nghá»‡ thuáº­t thu phá»¥c lÃ²ng ngÆ°á»i vÃ  xÃ¢y dá»±ng cÃ¡c má»‘i quan há»‡ bá»n vá»¯ng, chÃ¢n thÃ nh."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 7
+              - column:
+                  name: title
+                  value: "Atomic Habits - ThÃ³i quen nguyÃªn tá»­"
+              - column:
+                  name: author
+                  value: "James Clear"
+              - column:
+                  name: isbn
+                  value: "9786045844312"
+              - column:
+                  name: price
+                  valueNumeric: 189000
+              - column:
+                  name: stock
+                  valueNumeric: 35
+              - column:
+                  name: description
+                  value: "CÃ¡ch thá»©c khoa há»c Ä‘á»ƒ thay Ä‘á»•i thÃ³i quen nhá» táº¡o nÃªn káº¿t quáº£ phi thÆ°á»ng trong cuá»™c sá»‘ng."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1476275466078-4007374efbbe?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 8
+              - column:
+                  name: title
+                  value: "7 thÃ³i quen cá»§a ngÆ°á»i thÃ nh Ä‘áº¡t"
+              - column:
+                  name: author
+                  value: "Stephen R. Covey"
+              - column:
+                  name: isbn
+                  value: "9786045866119"
+              - column:
+                  name: price
+                  valueNumeric: 195000
+              - column:
+                  name: stock
+                  valueNumeric: 20
+              - column:
+                  name: description
+                  value: "Há»‡ thá»‘ng nguyÃªn lÃ½ dáº«n dáº¯t báº¡n trá»Ÿ thÃ nh ngÆ°á»i lÃ m chá»§ báº£n thÃ¢n vÃ  gáº¯n káº¿t thÃ nh cÃ´ng vá»›i ngÆ°á»i khÃ¡c."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 9
+              - column:
+                  name: title
+                  value: "DÃ¡m bá»‹ ghÃ©t"
+              - column:
+                  name: author
+                  value: "Koga Fumitake, Kishimi Ichiro"
+              - column:
+                  name: isbn
+                  value: "9786045888123"
+              - column:
+                  name: price
+                  valueNumeric: 145000
+              - column:
+                  name: stock
+                  valueNumeric: 22
+              - column:
+                  name: description
+                  value: "Äá»‘i thoáº¡i theo tÃ¢m lÃ½ há»c Adler vá» tá»± do thá»±c sá»± vÃ  dÅ©ng khÃ­ sá»‘ng Ä‘Ãºng vá»›i chÃ­nh mÃ¬nh."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1457369804613-52c61a468e7d?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 10
+              - column:
+                  name: title
+                  value: "Deep Work - LÃ m ra lÃ m, chÆ¡i ra chÆ¡i"
+              - column:
+                  name: author
+                  value: "Cal Newport"
+              - column:
+                  name: isbn
+                  value: "9786045899214"
+              - column:
+                  name: price
+                  valueNumeric: 165000
+              - column:
+                  name: stock
+                  valueNumeric: 16
+              - column:
+                  name: description
+                  value: "Quy táº¯c táº­p trung sÃ¢u giÃºp táº¡o ra giÃ¡ trá»‹ Ä‘á»™t phÃ¡ trong má»™t tháº¿ giá»›i Ä‘áº§y xao nhÃ£ng."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1516979187457-637abb4f9353?auto=format&fit=crop&w=400&q=80"
+
+        # SÃ¡ch 11-14 (Kinh táº¿ & Kinh doanh)
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 11
+              - column:
+                  name: title
+                  value: "Tá»« tá»‘t Ä‘áº¿n vÄ© Ä‘áº¡i"
+              - column:
+                  name: author
+                  value: "Jim Collins"
+              - column:
+                  name: isbn
+                  value: "9786045800115"
+              - column:
+                  name: price
+                  valueNumeric: 210000
+              - column:
+                  name: stock
+                  valueNumeric: 14
+              - column:
+                  name: description
+                  value: "NghiÃªn cá»©u kinh Ä‘iá»ƒn vá» cÃ¡ch cÃ¡c cÃ´ng ty vÆ°á»£t trá»™i chuyá»ƒn mÃ¬nh tá»« bÃ¬nh thÆ°á»ng sang vÄ© Ä‘áº¡i."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1506880018603-83d5b814b5a6?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 12
+              - column:
+                  name: title
+                  value: "Cha giÃ u cha nghÃ¨o"
+              - column:
+                  name: author
+                  value: "Robert T. Kiyosaki"
+              - column:
+                  name: isbn
+                  value: "9786045800221"
+              - column:
+                  name: price
+                  valueNumeric: 149000
+              - column:
+                  name: stock
+                  valueNumeric: 28
+              - column:
+                  name: description
+                  value: "TÆ° duy tÃ i chÃ­nh cÃ¡ nhÃ¢n Ä‘á»™t phÃ¡ giá»¯a tÃ i sáº£n vÃ  tiÃªu sáº£n giÃºp báº¡n Ä‘áº¡t tá»± do tÃ i chÃ­nh."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1463320726281-696a485928c7?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 13
+              - column:
+                  name: title
+                  value: "TÃ¢m lÃ½ há»c vá» tiá»n"
+              - column:
+                  name: author
+                  value: "Morgan Housel"
+              - column:
+                  name: isbn
+                  value: "9786045800337"
+              - column:
+                  name: price
+                  valueNumeric: 175000
+              - column:
+                  name: stock
+                  valueNumeric: 32
+              - column:
+                  name: description
+                  value: "Nhá»¯ng bÃ i há»c báº¥t biáº¿n vá» lÃ²ng tham, sá»± báº¥t an vÃ  háº¡nh phÃºc khi quáº£n lÃ½ tiá»n báº¡c."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1554415707-9e49fa74a9e2?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 14
+              - column:
+                  name: title
+                  value: "Khá»Ÿi nghiá»‡p tinh gá»n"
+              - column:
+                  name: author
+                  value: "Eric Ries"
+              - column:
+                  name: isbn
+                  value: "9786045800443"
+              - column:
+                  name: price
+                  valueNumeric: 185000
+              - column:
+                  name: stock
+                  valueNumeric: 19
+              - column:
+                  name: description
+                  value: "PhÆ°Æ¡ng phÃ¡p thá»­ nghiá»‡m nhanh, há»c há»i liÃªn tá»¥c Ä‘á»ƒ xÃ¢y dá»±ng sáº£n pháº©m vÃ  doanh nghiá»‡p bá»n vá»¯ng."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1507842229451-7f01be45c06b?auto=format&fit=crop&w=400&q=80"
+
+        # SÃ¡ch 15-18 (Thiáº¿u nhi)
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 15
+              - column:
+                  name: title
+                  value: "Dáº¿ MÃ¨n phiÃªu lÆ°u kÃ½"
+              - column:
+                  name: author
+                  value: "TÃ´ HoÃ i"
+              - column:
+                  name: isbn
+                  value: "9786045811558"
+              - column:
+                  name: price
+                  valueNumeric: 75000
+              - column:
+                  name: stock
+                  valueNumeric: 45
+              - column:
+                  name: description
+                  value: "TÃ¡c pháº©m vÄƒn há»c thiáº¿u nhi kinh Ä‘iá»ƒn Viá»‡t Nam vá» bÃ i há»c trÆ°á»Ÿng thÃ nh vÃ  khÃ¡t vá»ng hÃ²a bÃ¬nh."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1516979187457-637abb4f9353?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 16
+              - column:
+                  name: title
+                  value: "GiÃ³ qua ráº·ng liá»…u"
+              - column:
+                  name: author
+                  value: "Kenneth Grahame"
+              - column:
+                  name: isbn
+                  value: "9786045811664"
+              - column:
+                  name: price
+                  valueNumeric: 105000
+              - column:
+                  name: stock
+                  valueNumeric: 12
+              - column:
+                  name: description
+                  value: "HÃ nh trÃ¬nh phiÃªu lÆ°u áº¥m Ã¡p bÃªn bá» sÃ´ng cá»§a Chuá»™t ChÅ©i, Chuá»™t NÆ°á»›c, BÃ¡c Lá»­ng vÃ  CÃ³c."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 17
+              - column:
+                  name: title
+                  value: "Chuyá»‡n con mÃ¨o dáº¡y háº£i Ã¢u bay"
+              - column:
+                  name: author
+                  value: "Luis SepÃºlveda"
+              - column:
+                  name: isbn
+                  value: "9786045811770"
+              - column:
+                  name: price
+                  valueNumeric: 85000
+              - column:
+                  name: stock
+                  valueNumeric: 30
+              - column:
+                  name: description
+                  value: "CÃ¢u chuyá»‡n trong sÃ¡ng vÃ  cáº£m Ä‘á»™ng vá» tÃ¬nh yÃªu thÆ°Æ¡ng khÃ´ng phÃ¢n biá»‡t giá»‘ng loÃ i vÃ  lá»i há»©a danh dá»±."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 18
+              - column:
+                  name: title
+                  value: "KÃ­nh váº¡n hoa"
+              - column:
+                  name: author
+                  value: "Nguyá»…n Nháº­t Ãnh"
+              - column:
+                  name: isbn
+                  value: "9786045811886"
+              - column:
+                  name: price
+                  valueNumeric: 130000
+              - column:
+                  name: stock
+                  valueNumeric: 25
+              - column:
+                  name: description
+                  value: "Bá»™ truyá»‡n há»c trÃ² dÃ­ dá»m, ngáº­p trÃ n ká»· niá»‡m tuá»•i thÆ¡ cá»§a QuÃ½ rÃ²m, Tiá»ƒu Long vÃ  nhá» Háº¡nh."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1497633762265-9d179a990aa6?auto=format&fit=crop&w=400&q=80"
+
+        # SÃ¡ch 19-22 (Lá»‹ch sá»­ & Triáº¿t há»c)
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 19
+              - column:
+                  name: title
+                  value: "Sapiens - LÆ°á»£c sá»­ loÃ i ngÆ°á»i"
+              - column:
+                  name: author
+                  value: "Yuval Noah Harari"
+              - column:
+                  name: isbn
+                  value: "9786045822119"
+              - column:
+                  name: price
+                  valueNumeric: 239000
+              - column:
+                  name: stock
+                  valueNumeric: 20
+              - column:
+                  name: description
+                  value: "CÃ¡i nhÃ¬n toÃ n cáº£nh vÃ  Ä‘áº§y lÃ´i cuá»‘n vá» sá»± tiáº¿n hÃ³a cá»§a loÃ i ngÆ°á»i tá»« thá»i Ä‘á»“ Ä‘Ã¡ Ä‘áº¿n hiá»‡n Ä‘áº¡i."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1476275466078-4007374efbbe?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 20
+              - column:
+                  name: title
+                  value: "Homo Deus - LÆ°á»£c sá»­ tÆ°Æ¡ng lai"
+              - column:
+                  name: author
+                  value: "Yuval Noah Harari"
+              - column:
+                  name: isbn
+                  value: "9786045822225"
+              - column:
+                  name: price
+                  valueNumeric: 249000
+              - column:
+                  name: stock
+                  valueNumeric: 15
+              - column:
+                  name: description
+                  value: "KhÃ¡m phÃ¡ nhá»¯ng dá»± phÃ³ng vá» tÆ°Æ¡ng lai khi con ngÆ°á»i lÃ m chá»§ cÃ´ng nghá»‡ sinh há»c vÃ  trÃ­ tuá»‡ nhÃ¢n táº¡o."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1532012164546-f432f2e3777a?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 21
+              - column:
+                  name: title
+                  value: "Chá»§ nghÄ©a kháº¯c ká»· - Phong cÃ¡ch sá»‘ng báº£n lÄ©nh"
+              - column:
+                  name: author
+                  value: "William B. Irvine"
+              - column:
+                  name: isbn
+                  value: "9786045822331"
+              - column:
+                  name: price
+                  valueNumeric: 165000
+              - column:
+                  name: stock
+                  valueNumeric: 25
+              - column:
+                  name: description
+                  value: "Nghá»‡ thuáº­t cá»• xÆ°a rÃ¨n luyá»‡n sá»± bÃ¬nh an ná»™i tÃ¢m trÆ°á»›c nghá»‹ch cáº£nh vÃ  biáº¿n cá»‘ cuá»™c Ä‘á»i."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 22
+              - column:
+                  name: title
+                  value: "Sá»­ Viá»‡t - 12 khÃºc trÃ¡ng ca"
+              - column:
+                  name: author
+                  value: "DÅ©ng Phan"
+              - column:
+                  name: isbn
+                  value: "9786045822447"
+              - column:
+                  name: price
+                  valueNumeric: 145000
+              - column:
+                  name: stock
+                  valueNumeric: 30
+              - column:
+                  name: description
+                  value: "Nhá»¯ng thá»i kháº¯c bi hÃ¹ng vÃ  hÃ o sáº£ng nháº¥t trong chiá»u dÃ i lá»‹ch sá»­ dá»±ng nÆ°á»›c vÃ  giá»¯ nÆ°á»›c cá»§a dÃ¢n tá»™c."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1543002588-bfa74002ed7e?auto=format&fit=crop&w=400&q=80"
+
+        # SÃ¡ch 23-25 (Nghá»‡ thuáº­t & Thiáº¿t káº¿)
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 23
+              - column:
+                  name: title
+                  value: "CÃ¢u chuyá»‡n nghá»‡ thuáº­t"
+              - column:
+                  name: author
+                  value: "E.H. Gombrich"
+              - column:
+                  name: isbn
+                  value: "9786045833112"
+              - column:
+                  name: price
+                  valueNumeric: 450000
+              - column:
+                  name: stock
+                  valueNumeric: 8
+              - column:
+                  name: description
+                  value: "Cuá»‘n sÃ¡ch nháº­p mÃ´n nghá»‡ thuáº­t thá»‹ giÃ¡c kinh Ä‘iá»ƒn vÃ  cÃ³ sá»©c áº£nh hÆ°á»Ÿng nháº¥t má»i thá»i Ä‘áº¡i."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 24
+              - column:
+                  name: title
+                  value: "Thiáº¿t káº¿ cho ngÆ°á»i khÃ´ng chuyÃªn"
+              - column:
+                  name: author
+                  value: "Robin Williams"
+              - column:
+                  name: isbn
+                  value: "9786045833228"
+              - column:
+                  name: price
+                  valueNumeric: 175000
+              - column:
+                  name: stock
+                  valueNumeric: 22
+              - column:
+                  name: description
+                  value: "Bá»‘n nguyÃªn táº¯c ná»n táº£ng: tÆ°Æ¡ng pháº£n, láº·p láº¡i, cÄƒn giÃ³ng vÃ  phÃ¢n cá»¥m trong thiáº¿t káº¿ thá»‹ giÃ¡c."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1463320726281-696a485928c7?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 25
+              - column:
+                  name: title
+                  value: "Nghá»‡ thuáº­t nhÃ¬n"
+              - column:
+                  name: author
+                  value: "John Berger"
+              - column:
+                  name: isbn
+                  value: "9786045833334"
+              - column:
+                  name: price
+                  valueNumeric: 135000
+              - column:
+                  name: stock
+                  valueNumeric: 14
+              - column:
+                  name: description
+                  value: "CÃ¡ch giáº£i mÃ£ hÃ¬nh áº£nh, quáº£ng cÃ¡o vÃ  cÃ¡c biá»ƒu tÆ°á»£ng thá»‹ giÃ¡c trong bá»‘i cáº£nh vÄƒn hÃ³a xÃ£ há»™i."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1516979187457-637abb4f9353?auto=format&fit=crop&w=400&q=80"
+
+        # SÃ¡ch 26-28 (Khoa há»c & CÃ´ng nghá»‡)
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 26
+              - column:
+                  name: title
+                  value: "VÅ© trá»¥ trong vá» háº¡t dáº»"
+              - column:
+                  name: author
+                  value: "Stephen Hawking"
+              - column:
+                  name: isbn
+                  value: "9786045844111"
+              - column:
+                  name: price
+                  valueNumeric: 215000
+              - column:
+                  name: stock
+                  valueNumeric: 18
+              - column:
+                  name: description
+                  value: "KhÃ¡m phÃ¡ cÃ¡c chiá»u khÃ´ng gian, lá»— Ä‘en vÃ  lÃ½ thuyáº¿t siÃªu dÃ¢y báº±ng ngÃ´n ngá»¯ khoa há»c Ä‘áº¡i chÃºng dá»… hiá»ƒu."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1507842229451-7f01be45c06b?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 27
+              - column:
+                  name: title
+                  value: "Clean Code - MÃ£ sáº¡ch"
+              - column:
+                  name: author
+                  value: "Robert C. Martin"
+              - column:
+                  name: isbn
+                  value: "9786045844227"
+              - column:
+                  name: price
+                  valueNumeric: 299000
+              - column:
+                  name: stock
+                  valueNumeric: 20
+              - column:
+                  name: description
+                  value: "Kim chá»‰ nam viáº¿t mÃ£ nguá»“n dá»… Ä‘á»c, dá»… báº£o trÃ¬ vÃ  kiáº¿n trÃºc pháº§n má»m chuáº©n má»±c cho ká»¹ sÆ°."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 28
+              - column:
+                  name: title
+                  value: "LÃ n sÃ³ng thá»© tÆ° - TrÃ­ tuá»‡ nhÃ¢n táº¡o"
+              - column:
+                  name: author
+                  value: "Kai-Fu Lee"
+              - column:
+                  name: isbn
+                  value: "9786045844333"
+              - column:
+                  name: price
+                  valueNumeric: 189000
+              - column:
+                  name: stock
+                  valueNumeric: 25
+              - column:
+                  name: description
+                  value: "Cuá»™c cháº¡y Ä‘ua cÃ´ng nghá»‡ AI toÃ n cáº§u vÃ  tÃ¡c Ä‘á»™ng sÃ¢u sáº¯c Ä‘áº¿n tÆ°Æ¡ng lai viá»‡c lÃ m cá»§a nhÃ¢n loáº¡i."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1457369804613-52c61a468e7d?auto=format&fit=crop&w=400&q=80"
+
+        # SÃ¡ch 29-30 (TÃ¢m lÃ½ há»c)
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 29
+              - column:
+                  name: title
+                  value: "TÆ° duy nhanh vÃ  cháº­m"
+              - column:
+                  name: author
+                  value: "Daniel Kahneman"
+              - column:
+                  name: isbn
+                  value: "9786045855118"
+              - column:
+                  name: price
+                  valueNumeric: 260000
+              - column:
+                  name: stock
+                  valueNumeric: 17
+              - column:
+                  name: description
+                  value: "KhÃ¡m phÃ¡ hai há»‡ thá»‘ng chi phá»‘i tÆ° duy: trá»±c giÃ¡c cáº£m tÃ­nh vÃ  suy luáº­n logic trong viá»‡c ra quyáº¿t Ä‘á»‹nh."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1554415707-9e49fa74a9e2?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 30
+              - column:
+                  name: title
+                  value: "TÃ¢m lÃ½ há»c Ä‘Ã¡m Ä‘Ã´ng"
+              - column:
+                  name: author
+                  value: "Gustave Le Bon"
+              - column:
+                  name: isbn
+                  value: "9786045855224"
+              - column:
+                  name: price
+                  valueNumeric: 120000
+              - column:
+                  name: stock
+                  valueNumeric: 30
+              - column:
+                  name: description
+                  value: "NghiÃªn cá»©u kinh Ä‘iá»ƒn vá» hÃ nh vi vÃ  cáº£m xÃºc cá»§a táº­p thá»ƒ khi bá»‹ cuá»‘n theo sá»©c máº¡nh Ä‘Ã¡m Ä‘Ã´ng."
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=400&q=80"
+
+  - changeSet:
+      id: 17-seed-books-categories
+      author: nookbook
+      changes:
+        # VÄƒn há»c (1)
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 1 }, { name: category_id, valueNumeric: 1 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 1 }, { name: category_id, valueNumeric: 2 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 2 }, { name: category_id, valueNumeric: 1 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 2 }, { name: category_id, valueNumeric: 4 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 3 }, { name: category_id, valueNumeric: 1 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 3 }, { name: category_id, valueNumeric: 5 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 4 }, { name: category_id, valueNumeric: 1 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 4 }, { name: category_id, valueNumeric: 4 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 5 }, { name: category_id, valueNumeric: 1 } ] }
+
+        # PhÃ¡t triá»ƒn báº£n thÃ¢n (2)
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 6 }, { name: category_id, valueNumeric: 2 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 7 }, { name: category_id, valueNumeric: 2 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 8 }, { name: category_id, valueNumeric: 2 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 9 }, { name: category_id, valueNumeric: 2 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 9 }, { name: category_id, valueNumeric: 8 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 10 }, { name: category_id, valueNumeric: 2 } ] }
+
+        # Kinh táº¿ & Kinh doanh (3)
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 11 }, { name: category_id, valueNumeric: 3 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 12 }, { name: category_id, valueNumeric: 3 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 13 }, { name: category_id, valueNumeric: 3 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 13 }, { name: category_id, valueNumeric: 8 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 14 }, { name: category_id, valueNumeric: 3 } ] }
+
+        # Thiáº¿u nhi (4)
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 15 }, { name: category_id, valueNumeric: 4 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 16 }, { name: category_id, valueNumeric: 4 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 17 }, { name: category_id, valueNumeric: 4 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 18 }, { name: category_id, valueNumeric: 4 } ] }
+
+        # Lá»‹ch sá»­ & Triáº¿t há»c (5)
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 19 }, { name: category_id, valueNumeric: 5 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 20 }, { name: category_id, valueNumeric: 5 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 21 }, { name: category_id, valueNumeric: 5 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 22 }, { name: category_id, valueNumeric: 5 } ] }
+
+        # Nghá»‡ thuáº­t & Thiáº¿t káº¿ (6)
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 23 }, { name: category_id, valueNumeric: 6 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 24 }, { name: category_id, valueNumeric: 6 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 25 }, { name: category_id, valueNumeric: 6 } ] }
+
+        # Khoa há»c & CÃ´ng nghá»‡ (7)
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 26 }, { name: category_id, valueNumeric: 7 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 27 }, { name: category_id, valueNumeric: 7 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 28 }, { name: category_id, valueNumeric: 7 } ] }
+
+        # TÃ¢m lÃ½ há»c (8)
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 29 }, { name: category_id, valueNumeric: 8 } ] }
+        - insert: { tableName: books_categories, columns: [ { name: book_id, valueNumeric: 30 }, { name: category_id, valueNumeric: 8 } ] }
+
+  - changeSet:
+      id: 17-seed-sample-orders
+      author: nookbook
+      changes:
+        - insert:
+            tableName: orders
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 241108
+              - column:
+                  name: user_id
+                  valueComputed: "(SELECT id FROM users WHERE email = 'user@bookapp.com')"
+              - column:
+                  name: status
+                  value: "PROCESSING"
+              - column:
+                  name: total
+                  valueNumeric: 239000
+              - column:
+                  name: order_date
+                  valueDate: "2026-11-20 09:41:00"
+              - column:
+                  name: shipping_address
+                  value: "28 Nguyá»…n TrÃ£i, Báº¿n ThÃ nh, Quáº­n 1, TP.HCM"
+              - column:
+                  name: receiver_name
+                  value: "Minh Anh"
+              - column:
+                  name: phone
+                  value: "0987654321"
+              - column:
+                  name: payment_method
+                  value: "COD"
+              - column:
+                  name: payment_status
+                  value: "UNPAID"
+              - column:
+                  name: shipping_fee
+                  valueNumeric: 25000
+        - insert:
+            tableName: order_items
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 1
+              - column:
+                  name: order_id
+                  valueNumeric: 241108
+              - column:
+                  name: book_id
+                  valueNumeric: 1
+              - column:
+                  name: quantity
+                  valueNumeric: 1
+              - column:
+                  name: price
+                  valueNumeric: 129000
+              - column:
+                  name: book_title
+                  value: "NhÃ  giáº£ kim"
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: order_items
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 2
+              - column:
+                  name: order_id
+                  valueNumeric: 241108
+              - column:
+                  name: book_id
+                  valueNumeric: 2
+              - column:
+                  name: quantity
+                  valueNumeric: 1
+              - column:
+                  name: price
+                  valueNumeric: 110000
+              - column:
+                  name: book_title
+                  value: "CÃ¢y cam ngá»t cá»§a tÃ´i"
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=400&q=80"
+
+        - insert:
+            tableName: orders
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 241102
+              - column:
+                  name: user_id
+                  valueComputed: "(SELECT id FROM users WHERE email = 'user@bookapp.com')"
+              - column:
+                  name: status
+                  value: "SHIPPED"
+              - column:
+                  name: total
+                  valueNumeric: 314000
+              - column:
+                  name: order_date
+                  valueDate: "2026-11-15 14:20:00"
+              - column:
+                  name: shipping_address
+                  value: "28 Nguyá»…n TrÃ£i, Báº¿n ThÃ nh, Quáº­n 1, TP.HCM"
+              - column:
+                  name: receiver_name
+                  value: "Minh Anh"
+              - column:
+                  name: phone
+                  value: "0987654321"
+              - column:
+                  name: payment_method
+                  value: "BANK_TRANSFER"
+              - column:
+                  name: payment_status
+                  value: "PAID"
+              - column:
+                  name: shipping_fee
+                  valueNumeric: 0
+        - insert:
+            tableName: order_items
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 3
+              - column:
+                  name: order_id
+                  valueNumeric: 241102
+              - column:
+                  name: book_id
+                  valueNumeric: 7
+              - column:
+                  name: quantity
+                  valueNumeric: 1
+              - column:
+                  name: price
+                  valueNumeric: 189000
+              - column:
+                  name: book_title
+                  value: "Atomic Habits - ThÃ³i quen nguyÃªn tá»­"
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1476275466078-4007374efbbe?auto=format&fit=crop&w=400&q=80"
+        - insert:
+            tableName: order_items
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 4
+              - column:
+                  name: order_id
+                  valueNumeric: 241102
+              - column:
+                  name: book_id
+                  valueNumeric: 6
+              - column:
+                  name: quantity
+                  valueNumeric: 1
+              - column:
+                  name: price
+                  valueNumeric: 125000
+              - column:
+                  name: book_title
+                  value: "Äáº¯c nhÃ¢n tÃ¢m"
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=400&q=80"
+
+        - insert:
+            tableName: orders
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 241020
+              - column:
+                  name: user_id
+                  valueComputed: "(SELECT id FROM users WHERE email = 'user@bookapp.com')"
+              - column:
+                  name: status
+                  value: "DELIVERED"
+              - column:
+                  name: total
+                  valueNumeric: 239000
+              - column:
+                  name: order_date
+                  valueDate: "2026-10-20 10:15:00"
+              - column:
+                  name: shipping_address
+                  value: "28 Nguyá»…n TrÃ£i, Báº¿n ThÃ nh, Quáº­n 1, TP.HCM"
+              - column:
+                  name: receiver_name
+                  value: "Minh Anh"
+              - column:
+                  name: phone
+                  value: "0987654321"
+              - column:
+                  name: payment_method
+                  value: "COD"
+              - column:
+                  name: payment_status
+                  value: "PAID"
+              - column:
+                  name: shipping_fee
+                  valueNumeric: 25000
+        - insert:
+            tableName: order_items
+            columns:
+              - column:
+                  name: id
+                  valueNumeric: 5
+              - column:
+                  name: order_id
+                  valueNumeric: 241020
+              - column:
+                  name: book_id
+                  valueNumeric: 19
+              - column:
+                  name: quantity
+                  valueNumeric: 1
+              - column:
+                  name: price
+                  valueNumeric: 239000
+              - column:
+                  name: book_title
+                  value: "Sapiens - LÆ°á»£c sá»­ loÃ i ngÆ°á»i"
+              - column:
+                  name: cover_image
+                  value: "https://images.unsplash.com/photo-1476275466078-4007374efbbe?auto=format&fit=crop&w=400&q=80"
