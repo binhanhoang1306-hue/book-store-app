@@ -15,11 +15,16 @@ class AppConfig {
   static const bool useMock = bool.fromEnvironment('USE_MOCK', defaultValue: false);
 
   static const String _overrideBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const String facebookAppId = String.fromEnvironment('FACEBOOK_APP_ID');
+  static bool get hasFacebookAppId => RegExp(r'^\d+$').hasMatch(facebookAppId);
 
   /// Địa chỉ backend Spring Boot (có tiền tố /api như trong README của repo).
   static String get baseUrl {
     if (_overrideBaseUrl.isNotEmpty) return _overrideBaseUrl;
-    if (kIsWeb) return 'http://localhost:8088/api';
+    if (kIsWeb) {
+      if (Uri.base.scheme == 'https') return '${Uri.base.origin}/api';
+      return 'http://localhost:8088/api';
+    }
     // Android emulator không gọi được "localhost" của máy tính, phải dùng 10.0.2.2.
     if (defaultTargetPlatform == TargetPlatform.android) {
       return 'http://10.0.2.2:8088/api';

@@ -10,12 +10,16 @@ class UserProfile {
     this.email = '',
     this.phone = '',
     this.address = '',
+    this.linkedProviders = const {},
+    this.hasPassword = false,
   });
 
   final String name;
   final String email;
   final String phone;
   final String address;
+  final Set<String> linkedProviders;
+  final bool hasPassword;
 
   String get displayName {
     if (name.isNotEmpty) return name;
@@ -29,13 +33,21 @@ class UserProfile {
   String get shippingAddress =>
       [name, phone, address].where((e) => e.isNotEmpty).join(' · ');
 
-  UserProfile copyWith({String? name, String? email, String? phone, String? address}) =>
-      UserProfile(
-        name: name ?? this.name,
-        email: email ?? this.email,
-        phone: phone ?? this.phone,
-        address: address ?? this.address,
-      );
+  UserProfile copyWith({
+    String? name,
+    String? email,
+    String? phone,
+    String? address,
+    Set<String>? linkedProviders,
+    bool? hasPassword,
+  }) => UserProfile(
+    name: name ?? this.name,
+    email: email ?? this.email,
+    phone: phone ?? this.phone,
+    address: address ?? this.address,
+    linkedProviders: linkedProviders ?? this.linkedProviders,
+    hasPassword: hasPassword ?? this.hasPassword,
+  );
 }
 
 class ProfileNotifier extends Notifier<UserProfile> {
@@ -75,12 +87,19 @@ class ProfileNotifier extends Notifier<UserProfile> {
       final email = data['email'] as String? ?? '';
       final phone = data['phone'] as String? ?? '';
       final address = data['shippingAddress'] as String? ?? '';
+      final methodsResponse = await dio.get('/users/me/auth-methods');
+      final methods = methodsResponse.data as Map<String, dynamic>;
+      final providers = methods['providers'] is List
+          ? (methods['providers'] as List).whereType<String>().toSet()
+          : <String>{};
 
       state = UserProfile(
         name: fullName.isNotEmpty ? fullName : state.name,
         email: email.isNotEmpty ? email : state.email,
         phone: phone.isNotEmpty ? phone : state.phone,
         address: address.isNotEmpty ? address : state.address,
+        linkedProviders: providers,
+        hasPassword: methods['hasPassword'] as bool? ?? false,
       );
       await _save();
     } catch (_) {}
@@ -102,13 +121,18 @@ class ProfileNotifier extends Notifier<UserProfile> {
         final dio = ref.read(dioProvider);
         final parts = value.name.trim().split(RegExp(r'\s+'));
         final firstName = parts.isNotEmpty ? parts.last : '';
-        final lastName = parts.length > 1 ? parts.sublist(0, parts.length - 1).join(' ') : '';
-        await dio.put('/users/me', data: {
-          'firstName': firstName,
-          'lastName': lastName,
-          'phone': value.phone,
-          'shippingAddress': value.address,
-        });
+        final lastName = parts.length > 1
+            ? parts.sublist(0, parts.length - 1).join(' ')
+            : '';
+        await dio.put(
+          '/users/me',
+          data: {
+            'firstName': firstName,
+            'lastName': lastName,
+            'phone': value.phone,
+            'shippingAddress': value.address,
+          },
+        );
       } catch (_) {}
     }
   }
@@ -123,11 +147,84 @@ class ProfileNotifier extends Notifier<UserProfile> {
       return;
     }
     final dio = ref.read(dioProvider);
-    await dio.put('/users/me/password', data: {
-      'oldPassword': oldPassword,
-      'newPassword': newPassword,
-      'repeatNewPassword': repeatNewPassword,
-    });
+    await dio.put(
+      '/users/me/password',
+      data: {
+        'currentPassword': oldPassword,
+        'newPassword': newPassword,
+        'repeatNewPassword': repeatNewPassword,
+      },
+    );
+    await refreshAuthMethods();
+  }
+
+  Future<void> setPassword({
+    required String password,
+    required String repeatPassword,
+  }) async {
+    if (AppConfig.useMock) {
+      state = state.copyWith(
+        hasPassword: true,
+        linkedProviders: {...state.linkedProviders, 'LOCAL'},
+      );
+      return;
+    }
+    final dio = ref.read(dioProvider);
+    await dio.post(
+      '/users/me/password',
+      data: {'password': password, 'repeatPassword': repeatPassword},
+    );
+    await refreshAuthMethods();
+  }
+
+  Future<void> linkFacebook(String accessToken) async {
+    if (AppConfig.useMock) {
+      state = state.copyWith(
+        linkedProviders: {...state.linkedProviders, 'FACEBOOK'},
+      );
+      return;
+    }
+    final dio = ref.read(dioProvider);
+    await dio.post('/users/me/oauth/facebook', data: {'token': accessToken});
+    await refreshAuthMethods();
+  }
+
+  Future<void> linkGoogleIdToken(String idToken) async {
+    if (AppConfig.useMock) {
+      state = state.copyWith(
+        linkedProviders: {...state.linkedProviders, 'GOOGLE'},
+      );
+      return;
+    }
+    final dio = ref.read(dioProvider);
+    await dio.post('/users/me/oauth/google', data: {'token': idToken});
+    await refreshAuthMethods();
+  }
+
+  Future<void> linkGoogleAuthorizationCode(String code) async {
+    if (AppConfig.useMock) {
+      state = state.copyWith(
+        linkedProviders: {...state.linkedProviders, 'GOOGLE'},
+      );
+      return;
+    }
+    final dio = ref.read(dioProvider);
+    await dio.post('/users/me/oauth/google/code', data: {'code': code});
+    await refreshAuthMethods();
+  }
+
+  Future<void> refreshAuthMethods() async {
+    if (AppConfig.useMock) return;
+    final dio = ref.read(dioProvider);
+    final response = await dio.get('/users/me/auth-methods');
+    final methods = response.data as Map<String, dynamic>;
+    final providers = methods['providers'] is List
+        ? (methods['providers'] as List).whereType<String>().toSet()
+        : <String>{};
+    state = state.copyWith(
+      linkedProviders: providers,
+      hasPassword: methods['hasPassword'] as bool? ?? false,
+    );
   }
 
   /// Gọi sau khi đăng nhập: nếu là tài khoản khác thì bỏ thông tin của người trước.
@@ -150,6 +247,8 @@ class ProfileNotifier extends Notifier<UserProfile> {
       name: '$lastName $firstName'.trim(),
       email: email,
       address: address ?? '',
+      linkedProviders: const {'LOCAL'},
+      hasPassword: true,
     );
     await _save();
   }
@@ -164,5 +263,6 @@ class ProfileNotifier extends Notifier<UserProfile> {
   }
 }
 
-final profileProvider =
-    NotifierProvider<ProfileNotifier, UserProfile>(ProfileNotifier.new);
+final profileProvider = NotifierProvider<ProfileNotifier, UserProfile>(
+  ProfileNotifier.new,
+);

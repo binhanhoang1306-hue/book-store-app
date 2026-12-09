@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,9 @@ import 'package:nookbook/theme/app_text_styles.dart';
 import 'package:nookbook/widgets/outlined_action_button.dart';
 import 'package:nookbook/widgets/primary_button.dart';
 import 'package:nookbook/features/auth/application/auth_providers.dart';
+import 'google_sign_in_button_stub.dart'
+    if (dart.library.js_interop) 'google_sign_in_button_web.dart'
+    as google_sign_in_web;
 
 /// Màn 20 "Đăng nhập người dùng" và màn 21 "Đăng nhập quản trị viên" (chuyển bằng tab).
 class LoginPage extends ConsumerStatefulWidget {
@@ -28,6 +32,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _obscure = true;
   bool _admin = false;
   String? _error;
+  late final GoogleSignIn _googleSignIn;
+
+  @override
+  void initState() {
+    super.initState();
+    _googleSignIn = GoogleSignIn(
+      clientId: '39646481924-e5d2d9oqepclfjlejtte8iptpg31qmqv.apps.googleusercontent.com',
+      scopes: ['openid', 'email', 'profile'],
+    );
+  }
 
   @override
   void dispose() {
@@ -76,13 +90,38 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         _navigateAfterLogin();
         return;
       }
-      final googleSignIn = GoogleSignIn(scopes: ['email', 'profile']);
-      final account = await googleSignIn.signIn();
+      if (kIsWeb) {
+        final code =
+            await google_sign_in_web.requestGoogleAuthorizationCode();
+        if (code == null || code.isEmpty) {
+          throw const AppException('Không nhận được mã đăng nhập Google.');
+        }
+        await ref
+            .read(authProvider.notifier)
+            .loginWithGoogleAuthorizationCode(code);
+        _navigateAfterLogin();
+        return;
+      }
+      final account = await _googleSignIn.signIn();
       if (account == null) {
         return; // User cancelled
       }
-      final auth = await account.authentication;
-      final idToken = auth.idToken;
+      await _loginWithGoogleAccount(account);
+    } catch (e) {
+      if (mounted) setState(() => _error = errorMessage(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loginWithGoogleAccount(GoogleSignInAccount account) async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final idToken = (await account.authentication).idToken;
       if (idToken == null || idToken.isEmpty) {
         throw const AppException('Không nhận được ID token từ Google.');
       }
@@ -106,9 +145,19 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         _navigateAfterLogin();
         return;
       }
-      final result = await FacebookAuth.instance.login(
-        permissions: ['email', 'public_profile'],
-      );
+      if (kIsWeb && !AppConfig.hasFacebookAppId) {
+        throw const AppException(
+          'Facebook App ID chưa đúng. Hãy nhập App ID dạng số trong file .env rồi build lại frontend.',
+        );
+      }
+      late final LoginResult result;
+      try {
+        result = await FacebookAuth.instance.login(
+          permissions: ['email', 'public_profile'],
+        );
+      } catch (e) {
+        throw AppException('Lỗi Facebook SDK: $e');
+      }
       if (result.status == LoginStatus.cancelled) {
         return; // User cancelled
       }
@@ -432,6 +481,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           Expanded(
                             child: OutlinedActionButton(
                               label: 'Google',
+                              leading: const _GoogleBrandMark(),
                               onPressed: _loading ? null : _loginWithGoogle,
                             ),
                           ),
@@ -439,6 +489,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           Expanded(
                             child: OutlinedActionButton(
                               label: 'Facebook',
+                              leading: const Icon(
+                                Icons.facebook,
+                                size: 20,
+                                color: Color(0xFF1877F2),
+                              ),
                               onPressed: _loading ? null : _loginWithFacebook,
                             ),
                           ),
@@ -471,6 +526,34 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GoogleBrandMark extends StatelessWidget {
+  const _GoogleBrandMark();
+
+  @override
+  Widget build(BuildContext context) {
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (bounds) => const LinearGradient(
+        colors: [
+          Color(0xFF4285F4),
+          Color(0xFF34A853),
+          Color(0xFFFBBC05),
+          Color(0xFFEA4335),
+        ],
+      ).createShader(bounds),
+      child: const Text(
+        'G',
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          height: 1,
         ),
       ),
     );

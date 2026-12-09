@@ -34,4 +34,5 @@ build/
 
 ### Environment files ###
 .env
+nookbook/certs/
 

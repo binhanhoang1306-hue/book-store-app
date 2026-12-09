@@ -1,6 +1,7 @@
 package com.example.bookstore.controller;
 
 import com.example.bookstore.dto.user.ForgotPasswordRequestDto;
+import com.example.bookstore.dto.user.GoogleAuthorizationCodeRequestDto;
 import com.example.bookstore.dto.user.OAuthLoginRequestDto;
 import com.example.bookstore.dto.user.ResetPasswordRequestDto;
 import com.example.bookstore.dto.user.UserLoginRequestDto;
@@ -49,6 +50,14 @@ public class AuthController {
     public UserLoginResponseDto loginWithGoogle(
             @RequestBody @Valid OAuthLoginRequestDto requestDto) {
         return userService.loginWithOAuth(requestDto.token(), AuthProvider.GOOGLE);
+    }
+
+    @Operation(summary = "Google OAuth code login",
+            description = "Exchange a Google authorization code and login")
+    @PostMapping("/oauth/google/code")
+    public UserLoginResponseDto loginWithGoogleAuthorizationCode(
+            @RequestBody @Valid GoogleAuthorizationCodeRequestDto requestDto) {
+        return userService.loginWithGoogleAuthorizationCode(requestDto.code());
     }
 
     @Operation(summary = "Facebook OAuth login", description = "Login with Facebook access token")

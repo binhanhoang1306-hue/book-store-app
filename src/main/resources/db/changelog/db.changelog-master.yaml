@@ -33,3 +33,5 @@ databaseChangeLog:
       file: db/changelog/changes/16-create-engagement-tables.yaml
   - include:
       file: db/changelog/changes/17-seed-data.sql
+  - include:
+      file: db/changelog/changes/18-create-user-oauth-accounts.yaml

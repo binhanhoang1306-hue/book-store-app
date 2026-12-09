@@ -26,9 +26,9 @@ public class AuthenticationService {
                         "Email hoặc mật khẩu không chính xác"
                 ));
 
-        if (user.getAuthProvider() != User.AuthProvider.LOCAL || user.getPassword() == null) {
+        if (user.getPassword() == null || user.getPassword().isBlank()) {
             throw new BadCredentialsException(
-                    "Tài khoản đăng nhập qua mạng xã hội không thể đăng nhập bằng mật khẩu"
+                    "Tài khoản chưa thiết lập mật khẩu. Hãy đăng nhập bằng mạng xã hội đã liên kết."
             );
         }
 

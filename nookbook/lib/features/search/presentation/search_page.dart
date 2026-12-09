@@ -61,7 +61,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final results = _query.isEmpty ? null : ref.watch(booksProvider);
+    final results = _query.isEmpty
+    ? null
+    : ref.watch(searchResultsProvider(_query));
 
     return Scaffold(
       appBar: AppBar(title: const Text('Tìm kiếm')),

@@ -79,6 +79,18 @@ class AuthNotifier extends Notifier<AuthState> {
         .read(authRepositoryProvider)
         .loginWithGoogle(idToken: idToken);
 
+    await _completeSocialLogin(token);
+  }
+
+  Future<void> loginWithGoogleAuthorizationCode(String code) async {
+    final token = await ref
+        .read(authRepositoryProvider)
+        .loginWithGoogleAuthorizationCode(code: code);
+
+    await _completeSocialLogin(token);
+  }
+
+  Future<void> _completeSocialLogin(String token) async {
     await ref.read(tokenStorageProvider).save(token);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_adminKey, false);
@@ -91,11 +103,7 @@ class AuthNotifier extends Notifier<AuthState> {
         .read(authRepositoryProvider)
         .loginWithFacebook(accessToken: accessToken);
 
-    await ref.read(tokenStorageProvider).save(token);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_adminKey, false);
-    await ref.read(profileProvider.notifier).fetchProfile();
-    state = const AuthState(initialized: true, isLoggedIn: true, isAdmin: false);
+    await _completeSocialLogin(token);
   }
 
   Future<void> onSessionExpired() async {
