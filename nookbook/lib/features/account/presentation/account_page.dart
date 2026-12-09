@@ -1,5 +1,9 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:nookbook/core/config/app_config.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nookbook/core/network/api_error.dart';
 import 'package:nookbook/core/router/app_routes.dart';
@@ -12,6 +16,9 @@ import 'package:nookbook/features/auth/application/auth_providers.dart';
 import 'package:nookbook/features/checkout/presentation/shipping_info_sheet.dart';
 import 'package:nookbook/features/favorites/application/favorites_providers.dart';
 import 'package:nookbook/features/orders/application/order_providers.dart';
+import 'package:nookbook/features/auth/presentation/google_sign_in_button_stub.dart'
+    if (dart.library.js_interop) 'package:nookbook/features/auth/presentation/google_sign_in_button_web.dart'
+    as google_sign_in_web;
 
 /// Màn 19 "Tài khoản" + màn 24 "Xác nhận đăng xuất".
 class AccountPage extends ConsumerWidget {
@@ -45,32 +52,47 @@ class AccountPage extends ConsumerWidget {
         context: context,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, setDialogState) => AlertDialog(
-            title: const Text('Đổi mật khẩu'),
+            title: Text(
+              profile.hasPassword ? 'Đổi mật khẩu' : 'Thiết lập mật khẩu',
+            ),
             content: Form(
               key: formKey,
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    TextFormField(
-                      controller: oldPass,
-                      obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Mật khẩu hiện tại'),
-                      validator: (v) => (v == null || v.isEmpty) ? 'Nhập mật khẩu hiện tại' : null,
-                    ),
+                    if (profile.hasPassword)
+                      TextFormField(
+                        controller: oldPass,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Mật khẩu hiện tại',
+                        ),
+                        validator: (v) => (v == null || v.isEmpty)
+                            ? 'Nhập mật khẩu hiện tại'
+                            : null,
+                      ),
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: newPass,
                       obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Mật khẩu mới'),
-                      validator: (v) => (v == null || v.length < 6) ? 'Tối thiểu 6 ký tự' : null,
+                      decoration: const InputDecoration(
+                        labelText: 'Mật khẩu mới',
+                      ),
+                      validator: (v) => (v == null || v.length < 6)
+                          ? 'Tối thiểu 6 ký tự'
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: repPass,
                       obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Nhập lại mật khẩu mới'),
-                      validator: (v) => v != newPass.text ? 'Mật khẩu nhập lại không khớp' : null,
+                      decoration: const InputDecoration(
+                        labelText: 'Nhập lại mật khẩu mới',
+                      ),
+                      validator: (v) => v != newPass.text
+                          ? 'Mật khẩu nhập lại không khớp'
+                          : null,
                     ),
                   ],
                 ),
@@ -88,15 +110,28 @@ class AccountPage extends ConsumerWidget {
                         if (!formKey.currentState!.validate()) return;
                         setDialogState(() => changing = true);
                         try {
-                          await ref.read(profileProvider.notifier).changePassword(
-                                oldPassword: oldPass.text,
-                                newPassword: newPass.text,
-                                repeatNewPassword: repPass.text,
-                              );
+                          if (profile.hasPassword) {
+                            await ref
+                                .read(profileProvider.notifier)
+                                .changePassword(
+                                  oldPassword: oldPass.text,
+                                  newPassword: newPass.text,
+                                  repeatNewPassword: repPass.text,
+                                );
+                          } else {
+                            await ref
+                                .read(profileProvider.notifier)
+                                .setPassword(
+                                  password: newPass.text,
+                                  repeatPassword: repPass.text,
+                                );
+                          }
                           if (ctx.mounted) {
                             Navigator.pop(ctx);
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Đổi mật khẩu thành công!')),
+                              const SnackBar(
+                                content: Text('Đổi mật khẩu thành công!'),
+                              ),
                             );
                           }
                         } catch (e) {
@@ -106,14 +141,18 @@ class AccountPage extends ConsumerWidget {
                             );
                           }
                         } finally {
-                          if (ctx.mounted) setDialogState(() => changing = false);
+                          if (ctx.mounted)
+                            setDialogState(() => changing = false);
                         }
                       },
                 child: changing
                     ? const SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       )
                     : const Text('Cập nhật'),
               ),
@@ -123,101 +162,224 @@ class AccountPage extends ConsumerWidget {
       );
     }
 
+    Future<void> linkFacebook() async {
+      try {
+        if (AppConfig.useMock) {
+          await ref
+              .read(profileProvider.notifier)
+              .linkFacebook('mock-facebook-token');
+        } else {
+          final result = await FacebookAuth.instance.login(
+            permissions: ['email', 'public_profile'],
+          );
+          if (result.status == LoginStatus.cancelled) return;
+          if (result.status != LoginStatus.success) {
+            throw Exception(result.message ?? 'Không thể liên kết Facebook.');
+          }
+          final token = result.accessToken?.tokenString;
+          if (token == null || token.isEmpty) {
+            throw Exception('Không nhận được access token từ Facebook.');
+          }
+          await ref.read(profileProvider.notifier).linkFacebook(token);
+        }
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Đã liên kết Facebook với tài khoản.'),
+            ),
+          );
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(errorMessage(e))));
+        }
+      }
+    }
+
+    Future<void> linkGoogle() async {
+      try {
+        if (AppConfig.useMock) {
+          await ref
+              .read(profileProvider.notifier)
+              .linkGoogleIdToken('mock-google-id-token');
+        } else if (kIsWeb) {
+          final code = await google_sign_in_web
+              .requestGoogleAuthorizationCode();
+          if (code == null || code.isEmpty) {
+            throw Exception('Không nhận được mã xác thực Google.');
+          }
+          await ref
+              .read(profileProvider.notifier)
+              .linkGoogleAuthorizationCode(code);
+        } else {
+          final account = await GoogleSignIn(
+            clientId:
+                '39646481924-e5d2d9oqepclfjlejtte8iptpg31qmqv.apps.googleusercontent.com',
+            scopes: ['openid', 'email', 'profile'],
+          ).signIn();
+          if (account == null) return;
+          final idToken = (await account.authentication).idToken;
+          if (idToken == null || idToken.isEmpty) {
+            throw Exception('Không nhận được ID token từ Google.');
+          }
+          await ref.read(profileProvider.notifier).linkGoogleIdToken(idToken);
+        }
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Đã liên kết Google với tài khoản.')),
+          );
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(errorMessage(e))));
+        }
+      }
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Tài khoản')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
         children: [
-          _Group(children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: AppColors.primarySoft,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Text(
-                      initials(profile.displayName),
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
+          _Group(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        color: AppColors.primarySoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        initials(profile.displayName),
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(profile.displayName, style: AppTextStyles.titleSerif()),
-                        if (profile.email.isNotEmpty)
-                          Text(profile.email, style: AppTextStyles.bodySmall()),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Thành viên yêu sách',
-                          style: AppTextStyles.bodySmall(color: AppColors.primary),
-                        ),
-                      ],
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            profile.displayName,
+                            style: AppTextStyles.titleSerif(),
+                          ),
+                          if (profile.email.isNotEmpty)
+                            Text(
+                              profile.email,
+                              style: AppTextStyles.bodySmall(),
+                            ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Thành viên yêu sách',
+                            style: AppTextStyles.bodySmall(
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ]),
+            ],
+          ),
           const SizedBox(height: 16),
-          _Group(children: [
-            _Item(
-              icon: Icons.inventory_2_outlined,
-              label: 'Đơn hàng của tôi',
-              trailing: orders == null ? null : '${orders.length}',
-              onTap: () => context.push(AppRoutes.orders),
-            ),
-            _Item(
-              icon: Icons.favorite_border,
-              label: 'Sách yêu thích',
-              trailing: '${favorites.length}',
-              onTap: () => context.push(AppRoutes.favorites),
-            ),
-            _Item(
-              icon: Icons.location_on_outlined,
-              label: 'Địa chỉ nhận hàng',
-              onTap: editInfo,
-            ),
-          ]),
+          _Group(
+            children: [
+              _Item(
+                icon: Icons.inventory_2_outlined,
+                label: 'Đơn hàng của tôi',
+                trailing: orders == null ? null : '${orders.length}',
+                onTap: () => context.push(AppRoutes.orders),
+              ),
+              _Item(
+                icon: Icons.favorite_border,
+                label: 'Sách yêu thích',
+                trailing: '${favorites.length}',
+                onTap: () => context.push(AppRoutes.favorites),
+              ),
+              _Item(
+                icon: Icons.location_on_outlined,
+                label: 'Địa chỉ nhận hàng',
+                onTap: editInfo,
+              ),
+            ],
+          ),
           const SizedBox(height: 16),
-          _Group(children: [
-            _Item(
-              icon: Icons.person_outline,
-              label: 'Thông tin cá nhân',
-              onTap: editInfo,
-            ),
-            _Item(
-              icon: Icons.lock_outline,
-              label: 'Đổi mật khẩu',
-              onTap: changePassword,
-            ),
-            _Item(
-              icon: Icons.notifications_none,
-              label: 'Thông báo',
-              onTap: () => context.push(AppRoutes.notifications),
-            ),
-            _Item(
-              icon: Icons.help_outline,
-              label: 'Trợ giúp & liên hệ',
-              onTap: () => _soon(context, 'Trợ giúp & liên hệ'),
-            ),
-            _Item(
-              icon: Icons.shield_outlined,
-              label: 'Chính sách bảo mật',
-              onTap: () => _soon(context, 'Chính sách bảo mật'),
-            ),
-          ]),
+          _Group(
+            children: [
+              _Item(
+                icon: Icons.person_outline,
+                label: 'Thông tin cá nhân',
+                onTap: editInfo,
+              ),
+              _Item(
+                icon: Icons.lock_outline,
+                label: profile.hasPassword
+                    ? 'Đổi mật khẩu'
+                    : 'Thiết lập mật khẩu',
+                trailing: profile.hasPassword ? 'Đã thiết lập' : null,
+                onTap: changePassword,
+              ),
+              _Item(
+                icon: Icons.g_mobiledata,
+                label: 'Google',
+                trailing: profile.linkedProviders.contains('GOOGLE')
+                    ? 'Đã liên kết'
+                    : 'Liên kết',
+                onTap: profile.linkedProviders.contains('GOOGLE')
+                    ? () => ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Google đã được liên kết.'),
+                        ),
+                      )
+                    : linkGoogle,
+              ),
+              _Item(
+                icon: Icons.facebook,
+                label: 'Facebook',
+                trailing: profile.linkedProviders.contains('FACEBOOK')
+                    ? 'Đã liên kết'
+                    : 'Liên kết',
+                onTap: profile.linkedProviders.contains('FACEBOOK')
+                    ? () => ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Facebook đã được liên kết.'),
+                        ),
+                      )
+                    : linkFacebook,
+              ),
+              _Item(
+                icon: Icons.notifications_none,
+                label: 'Thông báo',
+                onTap: () => context.push(AppRoutes.notifications),
+              ),
+              _Item(
+                icon: Icons.help_outline,
+                label: 'Trợ giúp & liên hệ',
+                onTap: () => _soon(context, 'Trợ giúp & liên hệ'),
+              ),
+              _Item(
+                icon: Icons.shield_outlined,
+                label: 'Chính sách bảo mật',
+                onTap: () => _soon(context, 'Chính sách bảo mật'),
+              ),
+            ],
+          ),
           const SizedBox(height: 16),
           InkWell(
             borderRadius: BorderRadius.circular(16),
@@ -240,8 +402,10 @@ class AccountPage extends ConsumerWidget {
                   Icon(Icons.logout, color: AppColors.primary),
                   SizedBox(width: 12),
                   Expanded(
-                    child: Text('Đăng xuất',
-                        style: TextStyle(color: AppColors.primary)),
+                    child: Text(
+                      'Đăng xuất',
+                      style: TextStyle(color: AppColors.primary),
+                    ),
                   ),
                   Icon(Icons.chevron_right, color: AppColors.textSecondary),
                 ],
@@ -261,17 +425,22 @@ class _Group extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(children: children),
-      );
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: AppColors.border),
+    ),
+    child: Column(children: children),
+  );
 }
 
 class _Item extends StatelessWidget {
-  const _Item({required this.icon, required this.label, required this.onTap, this.trailing});
+  const _Item({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.trailing,
+  });
 
   final IconData icon;
   final String label;
@@ -280,17 +449,19 @@ class _Item extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-        leading: Icon(icon, color: AppColors.textPrimary),
-        title: Text(label),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (trailing != null)
-              Text(trailing!,
-                  style: const TextStyle(color: AppColors.textSecondary)),
-            const Icon(Icons.chevron_right, color: AppColors.textSecondary),
-          ],
-        ),
-        onTap: onTap,
-      );
+    leading: Icon(icon, color: AppColors.textPrimary),
+    title: Text(label),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (trailing != null)
+          Text(
+            trailing!,
+            style: const TextStyle(color: AppColors.textSecondary),
+          ),
+        const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+      ],
+    ),
+    onTap: onTap,
+  );
 }

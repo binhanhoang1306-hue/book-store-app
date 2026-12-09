@@ -1,0 +1,47 @@
+databaseChangeLog:
+  - changeSet:
+      id: create-user-oauth-accounts
+      author: admin
+      changes:
+        - createTable:
+            tableName: user_oauth_accounts
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_user_oauth_accounts_user
+                    references: users(id)
+              - column:
+                  name: provider
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: provider_id
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: user_oauth_accounts
+            columnNames: provider, provider_id
+            constraintName: uq_oauth_provider_identity
+        - addUniqueConstraint:
+            tableName: user_oauth_accounts
+            columnNames: user_id, provider
+            constraintName: uq_oauth_user_provider
+        - sql:
+            sql: >
+              INSERT INTO user_oauth_accounts (user_id, provider, provider_id)
+              SELECT id, auth_provider, provider_id
+              FROM users
+              WHERE auth_provider IN ('GOOGLE', 'FACEBOOK')
+                AND provider_id IS NOT NULL

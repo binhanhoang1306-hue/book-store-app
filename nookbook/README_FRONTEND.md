@@ -103,7 +103,7 @@ lib/
   đánh giá sao (tự ẩn khi không có), số trang / NXB, thống kê so với hôm qua.
 - **Đăng nhập quản trị**: app chỉ chọn giao diện; nếu JWT có claim quyền thì app chặn người thường.
   Quyền thật luôn do backend kiểm tra (403).
-- Đăng nhập Google / Facebook, quên mật khẩu: chỉ là nút, chưa có chức năng.
+- Đăng nhập Google / Facebook có kết nối backend; Google Web dùng authorization code, còn Google trên Android dùng ID token. Quên mật khẩu: nút chưa có chức năng.
 
 ## 6. Mẹo
 

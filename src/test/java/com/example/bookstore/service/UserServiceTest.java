@@ -19,6 +19,7 @@ import com.example.bookstore.model.Role;
 import com.example.bookstore.model.User;
 import com.example.bookstore.repository.role.RoleRepository;
 import com.example.bookstore.repository.user.PasswordResetTokenRepository;
+import com.example.bookstore.repository.user.UserOAuthAccountRepository;
 import com.example.bookstore.repository.user.UserRepository;
 import com.example.bookstore.security.JwtUtil;
 import com.example.bookstore.security.oauth.OAuthTokenVerifier;
@@ -54,6 +55,8 @@ class UserServiceTest {
     private OAuthTokenVerifier oauthTokenVerifier;
     @Mock
     private PasswordResetTokenRepository passwordResetTokenRepository;
+    @Mock
+    private UserOAuthAccountRepository userOAuthAccountRepository;
     @Mock
     private ShoppingCartService shoppingCartService;
     @Mock
@@ -127,9 +130,10 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("Change password for OAuth account throws IllegalArgumentException")
-    void changePassword_OAuthAccount_ThrowsException() {
+    @DisplayName("Change password without an existing password throws IllegalArgumentException")
+    void changePassword_AccountWithoutPassword_ThrowsException() {
         user.setAuthProvider(User.AuthProvider.GOOGLE);
+        user.setPassword(null);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
         final ChangePasswordRequestDto requestDto = new ChangePasswordRequestDto(
                 "any", "newpass", "newpass");
@@ -145,7 +149,7 @@ class UserServiceTest {
                 "google-123", "new@gmail.com", "Google User", "Google", "User");
         when(oauthTokenVerifier.verify("validGoogleIdToken", User.AuthProvider.GOOGLE))
                 .thenReturn(oauthInfo);
-        when(userRepository.findByAuthProviderAndProviderId(
+        when(userOAuthAccountRepository.findByProviderAndProviderId(
                 User.AuthProvider.GOOGLE, "google-123")).thenReturn(Optional.empty());
         when(userRepository.findByEmail("new@gmail.com")).thenReturn(Optional.empty());
         when(roleRepository.findByRole(Role.RoleName.USER)).thenReturn(Optional.of(userRole));
@@ -175,11 +179,46 @@ class UserServiceTest {
 
         when(oauthTokenVerifier.verify("adminToken", User.AuthProvider.GOOGLE))
                 .thenReturn(oauthInfo);
-        when(userRepository.findByAuthProviderAndProviderId(
+        when(userOAuthAccountRepository.findByProviderAndProviderId(
                 User.AuthProvider.GOOGLE, "google-admin")).thenReturn(Optional.empty());
         when(userRepository.findByEmail("admin@bookapp.com")).thenReturn(Optional.of(adminUser));
 
         assertThrows(IllegalArgumentException.class, () ->
                 userService.loginWithOAuth("adminToken", User.AuthProvider.GOOGLE));
+    }
+
+    @Test
+    @DisplayName("OAuth login does not auto-link an existing email account")
+    void loginWithOAuth_ExistingEmailRequiresExplicitLink() {
+        final OAuthUserInfo oauthInfo = new OAuthUserInfo(
+                "google-456", "existing@gmail.com", "Google User", "Google", "User");
+        when(oauthTokenVerifier.verify("validGoogleIdToken", User.AuthProvider.GOOGLE))
+                .thenReturn(oauthInfo);
+        when(userOAuthAccountRepository.findByProviderAndProviderId(
+                User.AuthProvider.GOOGLE, "google-456")).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("existing@gmail.com")).thenReturn(Optional.of(user));
+
+        assertThrows(IllegalArgumentException.class, () ->
+                userService.loginWithOAuth("validGoogleIdToken", User.AuthProvider.GOOGLE));
+    }
+
+    @Test
+    @DisplayName("Link OAuth provider to the authenticated account")
+    void linkOAuth_MatchingEmailSavesProvider() {
+        final OAuthUserInfo oauthInfo = new OAuthUserInfo(
+                "facebook-123", user.getEmail(), "Facebook User", "Facebook", "User");
+        when(oauthTokenVerifier.verify("validFacebookToken", User.AuthProvider.FACEBOOK))
+                .thenReturn(oauthInfo);
+        when(userOAuthAccountRepository.findByProviderAndProviderId(
+                User.AuthProvider.FACEBOOK, "facebook-123")).thenReturn(Optional.empty());
+        when(userOAuthAccountRepository.findByUser_IdAndProvider(
+                user.getId(), User.AuthProvider.FACEBOOK)).thenReturn(Optional.empty());
+        when(userOAuthAccountRepository.findAllByUser_Id(user.getId()))
+                .thenReturn(Collections.emptyList());
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        userService.linkOAuth(user.getId(), "validFacebookToken", User.AuthProvider.FACEBOOK);
+
+        verify(userOAuthAccountRepository).save(any());
     }
 }

@@ -3,7 +3,9 @@ package com.example.bookstore.service.impl;
 import com.example.bookstore.dto.user.ChangePasswordRequestDto;
 import com.example.bookstore.dto.user.ForgotPasswordRequestDto;
 import com.example.bookstore.dto.user.ResetPasswordRequestDto;
+import com.example.bookstore.dto.user.SetPasswordRequestDto;
 import com.example.bookstore.dto.user.UpdateProfileRequestDto;
+import com.example.bookstore.dto.user.UserAuthMethodsDto;
 import com.example.bookstore.dto.user.UserLoginResponseDto;
 import com.example.bookstore.dto.user.UserProfileDto;
 import com.example.bookstore.dto.user.UserRegistrationRequestDto;
@@ -15,8 +17,10 @@ import com.example.bookstore.model.PasswordResetToken;
 import com.example.bookstore.model.Role;
 import com.example.bookstore.model.User;
 import com.example.bookstore.model.User.AuthProvider;
+import com.example.bookstore.model.UserOAuthAccount;
 import com.example.bookstore.repository.role.RoleRepository;
 import com.example.bookstore.repository.user.PasswordResetTokenRepository;
+import com.example.bookstore.repository.user.UserOAuthAccountRepository;
 import com.example.bookstore.repository.user.UserRepository;
 import com.example.bookstore.security.JwtUtil;
 import com.example.bookstore.security.oauth.OAuthTokenVerifier;
@@ -24,6 +28,7 @@ import com.example.bookstore.security.oauth.OAuthUserInfo;
 import com.example.bookstore.service.ShoppingCartService;
 import com.example.bookstore.service.UserService;
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -46,6 +51,7 @@ public class UserServiceImpl implements UserService {
     private final RoleRepository roleRepository;
     private final ShoppingCartService shoppingCartService;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
+    private final UserOAuthAccountRepository userOAuthAccountRepository;
     private final OAuthTokenVerifier oauthTokenVerifier;
     private final JwtUtil jwtUtil;
     private final Optional<JavaMailSender> mailSender;
@@ -88,13 +94,62 @@ public class UserServiceImpl implements UserService {
         return userMapper.toProfileDto(user);
     }
 
+    @Transactional(readOnly = true)
+    @Override
+    public UserAuthMethodsDto getAuthMethods(Long userId) {
+        User user = findUserById(userId);
+        boolean hasPassword = user.getPassword() != null && !user.getPassword().isBlank();
+        Set<String> providers = new HashSet<>();
+        if (hasPassword) {
+            providers.add(AuthProvider.LOCAL.name());
+        }
+        userOAuthAccountRepository.findAllByUser_Id(userId).stream()
+                .map(account -> account.getProvider().name())
+                .forEach(providers::add);
+        return new UserAuthMethodsDto(Set.copyOf(providers), hasPassword);
+    }
+
+    @Transactional
+    @Override
+    public UserAuthMethodsDto linkOAuth(Long userId, String token, AuthProvider provider) {
+        OAuthUserInfo userInfo = oauthTokenVerifier.verify(token, provider);
+        User user = findUserById(userId);
+        linkOAuthAccount(user, userInfo, provider);
+        return getAuthMethods(userId);
+    }
+
+    @Transactional
+    @Override
+    public UserAuthMethodsDto linkGoogleAuthorizationCode(Long userId, String code) {
+        OAuthUserInfo userInfo = oauthTokenVerifier.verifyGoogleAuthorizationCode(code);
+        User user = findUserById(userId);
+        linkOAuthAccount(user, userInfo, AuthProvider.GOOGLE);
+        return getAuthMethods(userId);
+    }
+
+    @Transactional
+    @Override
+    public void setPassword(Long userId, SetPasswordRequestDto requestDto) {
+        User user = findUserById(userId);
+        if (user.getPassword() != null && !user.getPassword().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Tài khoản đã có mật khẩu. Hãy dùng chức năng đổi mật khẩu."
+            );
+        }
+        if (!requestDto.password().equals(requestDto.repeatPassword())) {
+            throw new IllegalArgumentException("Mật khẩu xác nhận không khớp");
+        }
+        user.setPassword(passwordEncoder.encode(requestDto.password()));
+        userRepository.save(user);
+    }
+
     @Transactional
     @Override
     public void changePassword(Long userId, ChangePasswordRequestDto requestDto) {
         User user = findUserById(userId);
-        if (user.getAuthProvider() != AuthProvider.LOCAL) {
+        if (user.getPassword() == null || user.getPassword().isBlank()) {
             throw new IllegalArgumentException(
-                    "Tài khoản đăng nhập qua mạng xã hội không thể đổi mật khẩu"
+                    "Tài khoản chưa thiết lập mật khẩu. Hãy dùng chức năng thiết lập mật khẩu."
             );
         }
         if (!passwordEncoder.matches(requestDto.currentPassword(), user.getPassword())) {
@@ -115,9 +170,9 @@ public class UserServiceImpl implements UserService {
                         "Không tìm thấy người dùng với email: " + requestDto.email()
                 )
         );
-        if (user.getAuthProvider() != AuthProvider.LOCAL) {
+        if (user.getPassword() == null || user.getPassword().isBlank()) {
             throw new IllegalArgumentException(
-                    "Tài khoản đăng nhập qua mạng xã hội không hỗ trợ quên mật khẩu"
+                    "Tài khoản chưa thiết lập mật khẩu. Hãy đăng nhập bằng mạng xã hội trước."
             );
         }
 
@@ -173,40 +228,64 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserLoginResponseDto loginWithOAuth(String token, AuthProvider provider) {
         OAuthUserInfo userInfo = oauthTokenVerifier.verify(token, provider);
+        return loginWithOAuthUserInfo(userInfo, provider);
+    }
 
-        User user = userRepository.findByAuthProviderAndProviderId(provider, userInfo.providerId())
+    @Transactional
+    @Override
+    public UserLoginResponseDto loginWithGoogleAuthorizationCode(String code) {
+        OAuthUserInfo userInfo = oauthTokenVerifier.verifyGoogleAuthorizationCode(code);
+        return loginWithOAuthUserInfo(userInfo, AuthProvider.GOOGLE);
+    }
+
+    private UserLoginResponseDto loginWithOAuthUserInfo(
+            OAuthUserInfo userInfo, AuthProvider provider) {
+        UserOAuthAccount oauthAccount = userOAuthAccountRepository
+                .findByProviderAndProviderId(provider, userInfo.providerId())
                 .orElse(null);
 
-        if (user == null) {
+        User user;
+        if (oauthAccount != null) {
+            user = oauthAccount.getUser();
+        } else {
             Optional<User> existingUserOpt = userRepository.findByEmail(userInfo.email());
             if (existingUserOpt.isPresent()) {
-                user = existingUserOpt.get();
-                boolean isAdmin = user.getRoles().stream()
-                        .anyMatch(r -> r.getRole() == Role.RoleName.ADMIN);
-                if (isAdmin) {
+                User existingUser = existingUserOpt.get();
+                if (isAdmin(existingUser)) {
                     throw new IllegalArgumentException(
                             "Tài khoản Quản trị viên chỉ có thể đăng nhập bằng email và mật khẩu"
                     );
                 }
-                user.setAuthProvider(provider);
-                user.setProviderId(userInfo.providerId());
-                userRepository.save(user);
-            } else {
-                user = new User();
-                user.setEmail(userInfo.email());
-                user.setFirstName(userInfo.firstName());
-                user.setLastName(userInfo.lastName());
-                user.setAuthProvider(provider);
-                user.setProviderId(userInfo.providerId());
-                user.setPassword(null);
-
-                Role role = roleRepository.findByRole(Role.RoleName.USER).orElseThrow(
-                        () -> new EntityNotFoundException("Can't find role USER")
+                throw new IllegalArgumentException(
+                        "Email này đã có tài khoản. Hãy đăng nhập bằng phương thức hiện tại, "
+                        + "sau đó liên kết mạng xã hội trong mục Tài khoản."
                 );
-                user.setRoles(Set.of(role));
-                userRepository.save(user);
-                shoppingCartService.createShoppingCart(user);
             }
+            user = new User();
+            user.setEmail(userInfo.email());
+            user.setFirstName(userInfo.firstName());
+            user.setLastName(userInfo.lastName());
+            user.setAuthProvider(provider);
+            user.setProviderId(userInfo.providerId());
+            user.setPassword(null);
+
+            Role role = roleRepository.findByRole(Role.RoleName.USER).orElseThrow(
+                    () -> new EntityNotFoundException("Can't find role USER")
+            );
+            user.setRoles(Set.of(role));
+            userRepository.save(user);
+            shoppingCartService.createShoppingCart(user);
+            UserOAuthAccount newAccount = new UserOAuthAccount();
+            newAccount.setUser(user);
+            newAccount.setProvider(provider);
+            newAccount.setProviderId(userInfo.providerId());
+            userOAuthAccountRepository.save(newAccount);
+        }
+
+        if (isAdmin(user)) {
+            throw new IllegalArgumentException(
+                    "Tài khoản Quản trị viên chỉ có thể đăng nhập bằng email và mật khẩu"
+            );
         }
 
         Set<String> roles = user.getRoles().stream()
@@ -215,6 +294,59 @@ public class UserServiceImpl implements UserService {
 
         String jwt = jwtUtil.generateToken(user.getEmail(), user.getId(), roles);
         return new UserLoginResponseDto(jwt, roles);
+    }
+
+    private void linkOAuthAccount(User user, OAuthUserInfo userInfo, AuthProvider provider) {
+        if (provider == AuthProvider.LOCAL) {
+            throw new IllegalArgumentException("Không thể liên kết phương thức đăng nhập này");
+        }
+        if (isAdmin(user)) {
+            throw new IllegalArgumentException(
+                    "Tài khoản Quản trị viên chỉ có thể đăng nhập bằng email và mật khẩu"
+            );
+        }
+        if (userInfo.email() == null
+                || !user.getEmail().trim().equalsIgnoreCase(userInfo.email().trim())) {
+            throw new IllegalArgumentException(
+                    "Email của tài khoản mạng xã hội phải trùng với email NookBook."
+            );
+        }
+
+        Optional<UserOAuthAccount> identity = userOAuthAccountRepository
+                .findByProviderAndProviderId(provider, userInfo.providerId());
+        if (identity.isPresent()) {
+            if (identity.get().getUser().getId().equals(user.getId())) {
+                return;
+            }
+            throw new IllegalArgumentException(
+                    "Tài khoản mạng xã hội này đã được liên kết với một tài khoản NookBook khác."
+            );
+        }
+
+        Optional<UserOAuthAccount> providerAccount = userOAuthAccountRepository
+                .findByUser_IdAndProvider(user.getId(), provider);
+        if (providerAccount.isPresent()) {
+            throw new IllegalArgumentException(
+                    "Tài khoản " + provider + " khác đã được liên kết với tài khoản này."
+            );
+        }
+
+        UserOAuthAccount account = new UserOAuthAccount();
+        account.setUser(user);
+        account.setProvider(provider);
+        account.setProviderId(userInfo.providerId());
+        userOAuthAccountRepository.save(account);
+
+        if (user.getAuthProvider() == AuthProvider.LOCAL && user.getProviderId() == null) {
+            user.setAuthProvider(provider);
+            user.setProviderId(userInfo.providerId());
+            userRepository.save(user);
+        }
+    }
+
+    private boolean isAdmin(User user) {
+        return user.getRoles().stream()
+                .anyMatch(role -> role.getRole() == Role.RoleName.ADMIN);
     }
 
     private User findUserById(Long userId) {

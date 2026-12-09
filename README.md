@@ -296,15 +296,25 @@ Hệ thống đã nạp sẵn dữ liệu mẫu thực tế qua Liquibase change
 ### Google Sign-In
 1. Truy cập **Google Cloud Console** -> **APIs & Services** -> **Credentials**.
 2. Tạo **OAuth 2.0 Client ID**:
-   - Web application: Thêm authorized JavaScript origin (`http://localhost:3000`, `http://localhost:*`).
+   - Web application: Thêm đúng origin đang chạy, ví dụ `http://localhost` hoặc `http://localhost:3000` (không dùng wildcard).
    - Android application: Đăng ký package name `com.example.nookbook` và mã SHA-1 fingerprint từ máy phát triển.
 3. Cập nhật `GOOGLE_CLIENT_ID` vào file `.env` (Backend) và thẻ `<meta name="google-signin-client_id" content="...">` trong `nookbook/web/index.html`.
+4. Cập nhật `GOOGLE_CLIENT_SECRET` vào `.env` để backend đổi mã đăng nhập với Google. Không đưa Client Secret vào frontend hoặc chia sẻ công khai.
 
 ### Facebook Login
 1. Truy cập **Meta for Developers** -> Tạo ứng dụng loại **Consumer / Authenticate**.
 2. Kích hoạt sản phẩm **Facebook Login**.
 3. Lấy `App ID` và `App Secret`, nạp vào `FACEBOOK_APP_ID` và `FACEBOOK_APP_SECRET` trong `.env`.
-4. Điền App ID vào `nookbook/web/index.html` (Facebook JS SDK) và `nookbook/android/app/src/main/res/values/strings.xml`.
+4. Bật **Login with the JavaScript SDK**, thêm `localhost` vào danh sách domain được phép của JavaScript SDK và build lại frontend. Docker Compose tự truyền `FACEBOOK_APP_ID` vào bản web; không đưa App Secret vào frontend.
+5. Với Android, điền App ID vào `nookbook/android/app/src/main/res/values/strings.xml`.
+6. Facebook Login yêu cầu HTTPS trên web. Cài `mkcert` trên Windows, rồi tạo chứng chỉ local một lần:
+   ```powershell
+   mkcert -install
+   New-Item -ItemType Directory -Force nookbook/certs
+   mkcert -cert-file nookbook/certs/localhost.pem -key-file nookbook/certs/localhost-key.pem localhost 127.0.0.1 ::1
+   docker compose --profile web up -d --build
+   ```
+   Mở `https://localhost` để thử Facebook Login; `http://localhost` vẫn dùng được. Chứng chỉ và khóa nằm trong `nookbook/certs/` (đã được gitignore). Nếu dùng Google trên HTTPS, thêm `https://localhost` vào Authorized JavaScript origins của Google OAuth Client.
 
 ---
 

@@ -16,6 +16,9 @@ abstract class AuthRepository {
   /// Đăng nhập bằng Google ID token.
   Future<String> loginWithGoogle({required String idToken});
 
+  /// Đăng nhập bằng Google authorization code từ trình duyệt.
+  Future<String> loginWithGoogleAuthorizationCode({required String code});
+
   /// Đăng nhập bằng Facebook access token.
   Future<String> loginWithFacebook({required String accessToken});
 
@@ -49,6 +52,12 @@ class MockAuthRepository implements AuthRepository {
 
   @override
   Future<String> loginWithGoogle({required String idToken}) async {
+    await Future.delayed(const Duration(milliseconds: 400));
+    return 'mock-token';
+  }
+
+  @override
+  Future<String> loginWithGoogleAuthorizationCode({required String code}) async {
     await Future.delayed(const Duration(milliseconds: 400));
     return 'mock-token';
   }
@@ -111,6 +120,16 @@ class ApiAuthRepository implements AuthRepository {
   @override
   Future<String> loginWithGoogle({required String idToken}) async {
     final res = await _dio.post('/auth/oauth/google', data: {'idToken': idToken});
+    final token = (res.data as Map<String, dynamic>)['token'];
+    if (token is! String) {
+      throw Exception('Phản hồi đăng nhập Google không có token');
+    }
+    return token;
+  }
+
+  @override
+  Future<String> loginWithGoogleAuthorizationCode({required String code}) async {
+    final res = await _dio.post('/auth/oauth/google/code', data: {'code': code});
     final token = (res.data as Map<String, dynamic>)['token'];
     if (token is! String) {
       throw Exception('Phản hồi đăng nhập Google không có token');

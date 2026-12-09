@@ -2,8 +2,13 @@ package com.example.bookstore.security.oauth;
 
 import com.example.bookstore.exception.UnprocessableEntityException;
 import com.example.bookstore.model.User.AuthProvider;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeTokenRequest;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
+import com.google.api.client.googleapis.auth.oauth2.GoogleTokenResponse;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 import java.util.Collections;
@@ -17,6 +22,9 @@ public class OAuthTokenVerifierImpl implements OAuthTokenVerifier {
     @Value("${oauth.google.client-id:mock-google-client-id}")
     private String googleClientId;
 
+    @Value("${oauth.google.client-secret:}")
+    private String googleClientSecret;
+
     @Value("${oauth.facebook.app-id:mock-facebook-app-id}")
     private String facebookAppId;
 
@@ -24,6 +32,11 @@ public class OAuthTokenVerifierImpl implements OAuthTokenVerifier {
     private String facebookAppSecret;
 
     private final RestClient restClient = RestClient.create();
+    private final ObjectMapper objectMapper;
+
+    public OAuthTokenVerifierImpl(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
 
     @Override
     public OAuthUserInfo verify(String token, AuthProvider provider) {
@@ -33,6 +46,42 @@ public class OAuthTokenVerifierImpl implements OAuthTokenVerifier {
             return verifyFacebook(token);
         }
         throw new IllegalArgumentException("Unsupported OAuth provider: " + provider);
+    }
+
+    @Override
+    public OAuthUserInfo verifyGoogleAuthorizationCode(String code) {
+        if (googleClientId.startsWith("mock") && code.startsWith("mock-")) {
+            return verifyGoogle(code);
+        }
+        if (googleClientId.startsWith("mock") || googleClientSecret.isBlank()) {
+            throw new IllegalStateException(
+                    "Google OAuth client ID and client secret must be configured"
+            );
+        }
+
+        try {
+            GoogleTokenResponse tokenResponse = new GoogleAuthorizationCodeTokenRequest(
+                    new NetHttpTransport(),
+                    GsonFactory.getDefaultInstance(),
+                    "https://oauth2.googleapis.com/token",
+                    googleClientId,
+                    googleClientSecret,
+                    code,
+                    "postmessage"
+            ).execute();
+
+            String idToken = tokenResponse.getIdToken();
+            if (idToken == null || idToken.isBlank()) {
+                throw new IllegalArgumentException(
+                        "Google token response did not contain an ID token"
+                );
+            }
+            return verifyGoogle(idToken);
+        } catch (Exception e) {
+            throw new IllegalArgumentException(
+                    "Failed to exchange Google authorization code: " + e.getMessage()
+            );
+        }
     }
 
     private OAuthUserInfo verifyGoogle(String token) {
@@ -88,10 +137,7 @@ public class OAuthTokenVerifierImpl implements OAuthTokenVerifier {
             String appAccessToken = facebookAppId + "|" + facebookAppSecret;
             String debugUrl = "https://graph.facebook.com/debug_token?input_token="
                     + token + "&access_token=" + appAccessToken;
-            Map<String, Object> debugResponse = restClient.get()
-                    .uri(debugUrl)
-                    .retrieve()
-                    .body(Map.class);
+            Map<String, Object> debugResponse = getFacebookJson(debugUrl);
 
             if (debugResponse == null || !debugResponse.containsKey("data")) {
                 throw new IllegalArgumentException("Invalid Facebook token response");
@@ -106,10 +152,7 @@ public class OAuthTokenVerifierImpl implements OAuthTokenVerifier {
 
             String meUrl = "https://graph.facebook.com/me?fields=id,name,first_name,"
                     + "last_name,email&access_token=" + token;
-            Map<String, Object> meResponse = restClient.get()
-                    .uri(meUrl)
-                    .retrieve()
-                    .body(Map.class);
+            Map<String, Object> meResponse = getFacebookJson(meUrl);
 
             if (meResponse == null) {
                 throw new IllegalArgumentException("Failed to fetch Facebook user profile");
@@ -135,6 +178,21 @@ public class OAuthTokenVerifierImpl implements OAuthTokenVerifier {
         } catch (Exception e) {
             throw new IllegalArgumentException("Failed to verify Facebook token: "
                     + e.getMessage());
+        }
+    }
+
+    private Map<String, Object> getFacebookJson(String uri) {
+        String response = restClient.get()
+                .uri(uri)
+                .retrieve()
+                .body(String.class);
+        if (response == null || response.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(response, new TypeReference<Map<String, Object>>() {});
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("Invalid JSON response from Facebook", e);
         }
     }
 }
