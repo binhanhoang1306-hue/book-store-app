@@ -98,14 +98,6 @@ class AuthNotifier extends Notifier<AuthState> {
     state = const AuthState(initialized: true, isLoggedIn: true, isAdmin: false);
   }
 
-  Future<void> loginWithFacebook(String accessToken) async {
-    final token = await ref
-        .read(authRepositoryProvider)
-        .loginWithFacebook(accessToken: accessToken);
-
-    await _completeSocialLogin(token);
-  }
-
   Future<void> onSessionExpired() async {
     await ref.read(tokenStorageProvider).clear();
     final prefs = await SharedPreferences.getInstance();

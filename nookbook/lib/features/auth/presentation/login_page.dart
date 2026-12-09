@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -126,49 +125,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         throw const AppException('Không nhận được ID token từ Google.');
       }
       await ref.read(authProvider.notifier).loginWithGoogle(idToken);
-      _navigateAfterLogin();
-    } catch (e) {
-      if (mounted) setState(() => _error = errorMessage(e));
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _loginWithFacebook() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      if (AppConfig.useMock) {
-        await ref.read(authProvider.notifier).loginWithFacebook('mock-facebook-access-token');
-        _navigateAfterLogin();
-        return;
-      }
-      if (kIsWeb && !AppConfig.hasFacebookAppId) {
-        throw const AppException(
-          'Facebook App ID chưa đúng. Hãy nhập App ID dạng số trong file .env rồi build lại frontend.',
-        );
-      }
-      late final LoginResult result;
-      try {
-        result = await FacebookAuth.instance.login(
-          permissions: ['email', 'public_profile'],
-        );
-      } catch (e) {
-        throw AppException('Lỗi Facebook SDK: $e');
-      }
-      if (result.status == LoginStatus.cancelled) {
-        return; // User cancelled
-      }
-      if (result.status != LoginStatus.success) {
-        throw AppException(result.message ?? 'Đăng nhập Facebook không thành công.');
-      }
-      final token = result.accessToken?.tokenString;
-      if (token == null || token.isEmpty) {
-        throw const AppException('Không nhận được access token từ Facebook.');
-      }
-      await ref.read(authProvider.notifier).loginWithFacebook(token);
       _navigateAfterLogin();
     } catch (e) {
       if (mounted) setState(() => _error = errorMessage(e));
@@ -480,21 +436,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         children: [
                           Expanded(
                             child: OutlinedActionButton(
-                              label: 'Google',
+                              label: 'Tiếp tục với Google',
                               leading: const _GoogleBrandMark(),
                               onPressed: _loading ? null : _loginWithGoogle,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: OutlinedActionButton(
-                              label: 'Facebook',
-                              leading: const Icon(
-                                Icons.facebook,
-                                size: 20,
-                                color: Color(0xFF1877F2),
-                              ),
-                              onPressed: _loading ? null : _loginWithFacebook,
                             ),
                           ),
                         ],

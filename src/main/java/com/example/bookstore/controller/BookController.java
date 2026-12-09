@@ -5,6 +5,7 @@ import com.example.bookstore.dto.book.BookRequestDto;
 import com.example.bookstore.dto.book.BookSearchParametersDto;
 import com.example.bookstore.dto.common.PageDto;
 import com.example.bookstore.service.BookService;
+import com.example.bookstore.service.ExternalBookSearchService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -35,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/books")
 public class BookController {
     private final BookService bookService;
+    private final ExternalBookSearchService externalBookSearchService;
 
     @Operation(summary = "Create book",
             description = "Add a new book in the book store database")
@@ -82,6 +84,17 @@ public class BookController {
             BookSearchParametersDto searchParameters
     ) {
         return bookService.search(searchParameters, pageable);
+    }
+
+    @Operation(summary = "Search external books",
+            description = "Search books from Open Library / Google Books API")
+    @GetMapping("/external/search")
+    public List<BookDto> searchExternalBooks(
+            @RequestParam String q,
+            @RequestParam(defaultValue = "10") int limit,
+            @RequestParam(required = false) Long categoryId
+    ) {
+        return externalBookSearchService.searchExternalBooks(q, limit, categoryId);
     }
 
     @Operation(summary = "Update book by id",

@@ -19,9 +19,6 @@ abstract class AuthRepository {
   /// Đăng nhập bằng Google authorization code từ trình duyệt.
   Future<String> loginWithGoogleAuthorizationCode({required String code});
 
-  /// Đăng nhập bằng Facebook access token.
-  Future<String> loginWithFacebook({required String accessToken});
-
   /// Quên mật khẩu: gửi token đặt lại mật khẩu qua email.
   Future<void> forgotPassword({required String email});
 
@@ -58,12 +55,6 @@ class MockAuthRepository implements AuthRepository {
 
   @override
   Future<String> loginWithGoogleAuthorizationCode({required String code}) async {
-    await Future.delayed(const Duration(milliseconds: 400));
-    return 'mock-token';
-  }
-
-  @override
-  Future<String> loginWithFacebook({required String accessToken}) async {
     await Future.delayed(const Duration(milliseconds: 400));
     return 'mock-token';
   }
@@ -133,16 +124,6 @@ class ApiAuthRepository implements AuthRepository {
     final token = (res.data as Map<String, dynamic>)['token'];
     if (token is! String) {
       throw Exception('Phản hồi đăng nhập Google không có token');
-    }
-    return token;
-  }
-
-  @override
-  Future<String> loginWithFacebook({required String accessToken}) async {
-    final res = await _dio.post('/auth/oauth/facebook', data: {'accessToken': accessToken});
-    final token = (res.data as Map<String, dynamic>)['token'];
-    if (token is! String) {
-      throw Exception('Phản hồi đăng nhập Facebook không có token');
     }
     return token;
   }

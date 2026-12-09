@@ -27,8 +27,8 @@ services:
     container_name: nookbook-mailhog
     restart: unless-stopped
     ports:
-      - "1025:1025" # SMTP
-      - "8025:8025" # Web UI
+      - "${MAILHOG_SMTP_LOCAL_PORT:-1025}:1025" # SMTP
+      - "${MAILHOG_UI_LOCAL_PORT:-8025}:8025" # Web UI
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://localhost:8025/api/v2/messages || exit 1"]
       interval: 10s
@@ -59,8 +59,6 @@ services:
       JWT_EXPIRATION: ${JWT_EXPIRATION:-3600000}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
-      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
       SERVER_PORT: 8088
       SERVER_SERVLET_CONTEXT_PATH: /api
       CORS_ALLOWED_ORIGINS: "http://localhost,http://localhost:*,https://localhost,https://localhost:*,http://127.0.0.1,http://127.0.0.1:*,https://127.0.0.1,https://127.0.0.1:*,http://10.0.2.2:*"
@@ -75,19 +73,12 @@ services:
     build:
       context: ./nookbook
       dockerfile: Dockerfile
-      args:
-        FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
     container_name: nookbook-web
-    profiles:
-      - web
     restart: unless-stopped
     depends_on:
       - application
     ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./nookbook/certs:/etc/nginx/certs:ro
+      - "${FRONTEND_LOCAL_PORT:-3000}:80"
 
 volumes:
   mysqldata:

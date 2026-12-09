@@ -143,7 +143,7 @@ class _Results extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         Text(
-          '${list.length} kết quả cho "$query"',
+          '${list.length + externalList.length} kết quả cho "$query"',
           style: theme.textTheme.bodySmall
               ?.copyWith(color: AppColors.textSecondary),
         ),
@@ -173,7 +173,7 @@ class _Results extends ConsumerWidget {
         ],
         if (externalList.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text('Tìm thấy từ Google Books',
+          Text('Tìm thấy từ thư viện trực tuyến',
               style: AppTextStyles.headline()),
           const SizedBox(height: 8),
           for (final b in externalList) ...[
@@ -263,7 +263,9 @@ class _ResultTile extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: isExternal ? null : () => context.push(AppRoutes.bookDetail(book.id)),
+        onTap: isExternal
+            ? () => _showExternalBookSheet(context, book)
+            : () => context.push(AppRoutes.bookDetail(book.id)),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -291,4 +293,60 @@ class _ResultTile extends StatelessWidget {
       ),
     );
   }
+}
+
+void _showExternalBookSheet(BuildContext context, Book book) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                BookCover(book: book, height: 120),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(book.title, style: AppTextStyles.titleSerif()),
+                      const SizedBox(height: 4),
+                      Text(book.author, style: AppTextStyles.bodySmall()),
+                      if (book.isbn != null && book.isbn!.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'ISBN: ${book.isbn}',
+                          style: AppTextStyles.bodySmall(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      PriceText(price: book.price),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (book.description != null && book.description!.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                book.description!,
+                maxLines: 6,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(ctx).textTheme.bodyMedium,
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
 }

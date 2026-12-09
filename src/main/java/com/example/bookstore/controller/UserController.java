@@ -74,16 +74,6 @@ public class UserController {
         return userService.linkGoogleAuthorizationCode(user.getId(), requestDto.code());
     }
 
-    @Operation(summary = "Link Facebook to the current account")
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'USER')")
-    @PostMapping("/me/oauth/facebook")
-    public UserAuthMethodsDto linkFacebook(
-            @AuthenticationPrincipal User user,
-            @RequestBody @Valid OAuthLoginRequestDto requestDto
-    ) {
-        return userService.linkOAuth(user.getId(), requestDto.token(), AuthProvider.FACEBOOK);
-    }
-
     @Operation(summary = "Set password for an account without a password")
     @PreAuthorize("hasAnyAuthority('ADMIN', 'USER')")
     @PostMapping("/me/password")

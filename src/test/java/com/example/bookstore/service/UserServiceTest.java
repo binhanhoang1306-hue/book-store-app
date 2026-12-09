@@ -206,18 +206,18 @@ class UserServiceTest {
     @DisplayName("Link OAuth provider to the authenticated account")
     void linkOAuth_MatchingEmailSavesProvider() {
         final OAuthUserInfo oauthInfo = new OAuthUserInfo(
-                "facebook-123", user.getEmail(), "Facebook User", "Facebook", "User");
-        when(oauthTokenVerifier.verify("validFacebookToken", User.AuthProvider.FACEBOOK))
+                "google-123", user.getEmail(), "Google User", "Google", "User");
+        when(oauthTokenVerifier.verify("validGoogleToken", User.AuthProvider.GOOGLE))
                 .thenReturn(oauthInfo);
         when(userOAuthAccountRepository.findByProviderAndProviderId(
-                User.AuthProvider.FACEBOOK, "facebook-123")).thenReturn(Optional.empty());
+                User.AuthProvider.GOOGLE, "google-123")).thenReturn(Optional.empty());
         when(userOAuthAccountRepository.findByUser_IdAndProvider(
-                user.getId(), User.AuthProvider.FACEBOOK)).thenReturn(Optional.empty());
+                user.getId(), User.AuthProvider.GOOGLE)).thenReturn(Optional.empty());
         when(userOAuthAccountRepository.findAllByUser_Id(user.getId()))
                 .thenReturn(Collections.emptyList());
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
-        userService.linkOAuth(user.getId(), "validFacebookToken", User.AuthProvider.FACEBOOK);
+        userService.linkOAuth(user.getId(), "validGoogleToken", User.AuthProvider.GOOGLE);
 
         verify(userOAuthAccountRepository).save(any());
     }
