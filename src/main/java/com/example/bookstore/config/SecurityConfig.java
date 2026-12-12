@@ -51,6 +51,7 @@ public class SecurityConfig {
                                         "/auth/**",
                                         "/swagger-ui/**",
                                         "/v3/api-docs/**",
+                                        "/health",
                                         "/error")
                                 .permitAll()
                                 .requestMatchers(HttpMethod.GET, "/books/**", "/categories/**")
