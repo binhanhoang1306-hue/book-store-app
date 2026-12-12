@@ -19,15 +19,7 @@ class AppConfig {
   /// Địa chỉ backend Spring Boot (có tiền tố /api như trong README của repo).
   static String get baseUrl {
     if (_overrideBaseUrl.isNotEmpty) return _overrideBaseUrl;
-    if (kIsWeb) {
-      if (Uri.base.scheme == 'https') return '${Uri.base.origin}/api';
-      return 'http://localhost:8088/api';
-    }
-    // Android dùng địa chỉ LAN của máy chạy backend.
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://192.168.73.108:8088/api';
-    }
-    return 'http://192.168.73.108:8088/api';
+    return 'https://book-store-app-saws.onrender.com/api';
   }
 
   // ---- Chỉ hiển thị trên giao diện (backend hiện chưa lưu các giá trị này) ----
@@ -43,7 +35,7 @@ class AppConfig {
       (subtotal <= 0 || subtotal >= freeShippingThreshold) ? 0 : shippingFee;
 
   /// Thông tin tài khoản nhận chuyển khoản (minh họa, đổi thành tài khoản thật).
-  static const String bankName = 'Vietcombank';
-  static const String bankAccountName = 'NOOKBOOK';
-  static const String bankAccountNumber = '102 9988 6688';
+  static const String bankName = 'Techcombank';
+  static const String bankAccountName = 'KD';
+  static const String bankAccountNumber = '6684462402';
 }
