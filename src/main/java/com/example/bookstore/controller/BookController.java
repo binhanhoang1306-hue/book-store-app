@@ -136,7 +136,6 @@ public class BookController {
         return bookService.search(searchParameters, pageable);
     }
 
-
     @Operation(summary = "Update book by id",
             description = "Update existing book by id")
     @PreAuthorize("hasAuthority('ADMIN')")
