@@ -8,17 +8,29 @@ import com.example.bookstore.dto.common.PageDto;
 import com.example.bookstore.exception.EntityNotFoundException;
 import com.example.bookstore.mapper.BookMapper;
 import com.example.bookstore.model.Book;
+import com.example.bookstore.model.Category;
 import com.example.bookstore.repository.book.BookRepository;
 import com.example.bookstore.repository.book.BookSpecificationBuilder;
+import com.example.bookstore.repository.category.CategoryRepository;
 import com.example.bookstore.service.BookService;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 
 @RequiredArgsConstructor
 @Service
@@ -26,6 +38,12 @@ public class BookServiceImpl implements BookService {
     private final BookRepository bookRepository;
     private final BookMapper bookMapper;
     private final BookSpecificationBuilder bookSpecificationBuilder;
+    private final CategoryRepository categoryRepository;
+    private final ObjectMapper objectMapper;
+    private final RestClient restClient = RestClient.create();
+
+    @Value("${google.books.api-key:}")
+    private String googleBooksApiKey;
 
     @Override
     public BookDto save(BookRequestDto requestDto) {
@@ -104,6 +122,245 @@ public class BookServiceImpl implements BookService {
         return bookRepository.findAll(pageable).getContent().stream()
                 .map(bookMapper::toDto)
                 .toList();
+    }
+
+    @Override
+    public List<BookDto> searchExternal(String query, int limit) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        int safeLimit = Math.min(Math.max(limit, 1), 50);
+        try {
+            String body = restClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .scheme("https")
+                            .host("www.googleapis.com")
+                            .path("/books/v1/volumes")
+                            .queryParam("q", query.trim())
+                            .queryParam("printType", "books")
+                            .queryParam("maxResults", safeLimit)
+                            .queryParam("key", googleBooksApiKey)
+                            .build())
+                    .retrieve()
+                    .body(String.class);
+            if (body == null) {
+                return List.of();
+            }
+
+            JsonNode items = objectMapper.readTree(body).path("items");
+            List<BookDto> result = new ArrayList<>();
+            for (JsonNode item : items) {
+                JsonNode volume = item.path("volumeInfo");
+                String title = truncate(volume.path("title").asText(""), 255);
+                if (title.isBlank()) {
+                    continue;
+                }
+                final String author = volume.path("authors").isArray()
+                        && volume.path("authors").size() > 0
+                        ? volume.path("authors").get(0).asText("")
+                        : "Google Books";
+                String isbn = firstIsbn(volume.path("industryIdentifiers"));
+                if (isbn.isBlank()) {
+                    continue;
+                }
+
+                Optional<Book> existing = bookRepository.findByIsbn(isbn);
+                if (existing.isPresent()) {
+                    Book saved = existing.get();
+                    String refreshedCover = getGoogleBooksCover(volume);
+                    if (!refreshedCover.isBlank()) {
+                        saved.setCoverImage(refreshedCover);
+                    }
+                    BigDecimal refreshedPrice = getGoogleBooksPrice(volume);
+                    if (refreshedPrice.compareTo(BigDecimal.ZERO) > 0) {
+                        saved.setPrice(refreshedPrice);
+                    }
+                    result.add(bookMapper.toDto(bookRepository.save(saved)));
+                    continue;
+                }
+
+                String coverImage = getGoogleBooksCover(volume);
+                String description = truncate(volume.path("description").asText(""), 255);
+                BigDecimal price = getGoogleBooksPrice(volume);
+
+                result.add(new BookDto()
+                        .setId(0L)
+                        .setTitle(title)
+                        .setAuthor(truncate(author, 255))
+                        .setIsbn(isbn)
+                        .setPrice(price)
+                        .setDescription(description)
+                        .setCoverImage(coverImage)
+                        .setStock(20)
+                        .setCategoryIds(Set.of()));
+            }
+            return result;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Không thể tìm kiếm sách Google Books: "
+                    + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public BookDto importExternalOne(String isbn) {
+        if (isbn == null || isbn.isBlank()) {
+            throw new IllegalArgumentException("ISBN không được để trống");
+        }
+        String normalized = isbn.trim();
+        Optional<Book> existing = bookRepository.findByIsbn(normalized);
+        if (existing.isPresent()) {
+            return bookMapper.toDto(existing.get());
+        }
+
+        try {
+            String body = restClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .scheme("https")
+                            .host("www.googleapis.com")
+                            .path("/books/v1/volumes")
+                            .queryParam("q", "isbn:" + normalized)
+                            .queryParam("maxResults", 1)
+                            .queryParam("key", googleBooksApiKey)
+                            .build())
+                    .retrieve()
+                    .body(String.class);
+            JsonNode item = body == null
+                    ? objectMapper.createObjectNode()
+                    : objectMapper.readTree(body).path("items").path(0);
+            if (item.isMissingNode()) {
+                throw new IllegalArgumentException("Không tìm thấy sách có ISBN: " + normalized);
+            }
+
+            JsonNode volume = item.path("volumeInfo");
+            String title = truncate(volume.path("title").asText(""), 255);
+            final String author = volume.path("authors").isArray()
+                    && volume.path("authors").size() > 0
+                    ? volume.path("authors").get(0).asText("")
+                    : "Google Books";
+            String coverImage = getGoogleBooksCover(volume);
+
+            Category category = categoryRepository.findAll().stream()
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Chưa có thể loại để gán cho sách"));
+
+            Book book = new Book();
+            book.setTitle(title);
+            book.setAuthor(truncate(author, 255));
+            book.setIsbn(normalized);
+            book.setPrice(getGoogleBooksPrice(volume));
+            book.setDescription(truncate(volume.path("description").asText(""), 255));
+            book.setCoverImage(coverImage);
+            book.setStock(20);
+            book.setCategories(Set.of(category));
+            return bookMapper.toDto(bookRepository.save(book));
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Không thể import sách: " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public List<BookDto> importExternal(String query, int limit, Long categoryId) {
+        int safeLimit = Math.min(Math.max(limit, 1), 50);
+        Category category = categoryId == null
+                ? categoryRepository.findAll().stream().findFirst().orElse(null)
+                : categoryRepository.findById(categoryId).orElse(null);
+        if (category == null) {
+            throw new IllegalArgumentException("Không tìm thấy thể loại để import");
+        }
+
+        List<BookDto> imported = new ArrayList<>();
+        for (BookDto external : searchExternal(query, safeLimit)) {
+            if (external.getIsbn() == null || external.getIsbn().isBlank()) {
+                continue;
+            }
+            Optional<Book> existing = bookRepository.findByIsbn(external.getIsbn());
+            if (existing.isPresent()) {
+                imported.add(bookMapper.toDto(existing.get()));
+                continue;
+            }
+
+            Book book = new Book();
+            book.setTitle(truncate(external.getTitle(), 255));
+            book.setAuthor(truncate(external.getAuthor(), 255));
+            book.setIsbn(external.getIsbn());
+            book.setPrice(external.getPrice() == null
+                    ? BigDecimal.ZERO
+                    : external.getPrice());
+            book.setDescription(truncate(external.getDescription(), 255));
+            book.setCoverImage(external.getCoverImage());
+            book.setStock(20);
+            book.setCategories(Set.of(category));
+            imported.add(bookMapper.toDto(bookRepository.save(book)));
+        }
+        return imported;
+    }
+
+    private String firstIsbn(JsonNode isbnNode) {
+        if (!isbnNode.isArray()) {
+            return "";
+        }
+        for (JsonNode isbn : isbnNode) {
+            String value = isbn.has("identifier")
+                    ? isbn.path("identifier").asText("")
+                    : isbn.asText("");
+            String type = isbn.path("type").asText("");
+            String normalized = value.replace("-", "").trim();
+            if (!normalized.isBlank()
+                    && (type.isBlank() || type.contains("ISBN"))) {
+                return truncate(normalized, 255);
+            }
+        }
+        return "";
+    }
+
+    private String truncate(String value, int maxLength) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() <= maxLength ? value : value.substring(0, maxLength);
+    }
+
+    private String getGoogleBooksCover(JsonNode volume) {
+        JsonNode imageLinks = volume.path("imageLinks");
+        String cover = imageLinks.path("thumbnail").asText("");
+        if (cover.isBlank()) {
+            cover = imageLinks.path("smallThumbnail").asText("");
+        }
+        if (cover.isBlank()) {
+            return "";
+        }
+        if (cover.startsWith("http://")) {
+            cover = "https://" + cover.substring("http://".length());
+        }
+        cover = cover
+                .replace("&zoom=1", "&zoom=2")
+                .replace("&zoom=5", "&zoom=2");
+        String encoded = URLEncoder.encode(cover, StandardCharsets.UTF_8);
+        return "/api/books/covers/proxy?url=" + encoded;
+    }
+
+    private BigDecimal getGoogleBooksPrice(JsonNode volume) {
+        JsonNode saleInfo = volume.path("saleInfo");
+        JsonNode priceNode = saleInfo.path("retailPrice");
+        if (priceNode.isMissingNode()) {
+            priceNode = saleInfo.path("listPrice");
+        }
+        if (priceNode.isMissingNode() || priceNode.path("amount").isMissingNode()) {
+            return BigDecimal.ZERO;
+        }
+        try {
+            String currency = priceNode.path("currencyCode").asText("");
+            BigDecimal amount = new BigDecimal(priceNode.path("amount").asText("0"));
+            if ("USD".equalsIgnoreCase(currency)) {
+                amount = amount.multiply(new BigDecimal("25000"));
+            }
+            return amount.compareTo(BigDecimal.ZERO) > 0 ? amount : BigDecimal.ZERO;
+        } catch (Exception e) {
+            return BigDecimal.ZERO;
+        }
     }
 
     @Override

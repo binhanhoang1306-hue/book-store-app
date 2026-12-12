@@ -36,6 +36,9 @@ services:
       JWT_EXPIRATION: ${JWT_EXPIRATION:-3600000}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
       SERVER_PORT: 8088
       SERVER_SERVLET_CONTEXT_PATH: /api
       CORS_ALLOWED_ORIGINS: "http://localhost,http://localhost:*,https://localhost,https://localhost:*,http://127.0.0.1,http://127.0.0.1:*,https://127.0.0.1,https://127.0.0.1:*,http://10.0.2.2:*"

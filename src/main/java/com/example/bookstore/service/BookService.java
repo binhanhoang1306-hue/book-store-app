@@ -23,6 +23,12 @@ public interface BookService {
 
     List<BookDto> getRecommended(int limit);
 
+    List<BookDto> searchExternal(String query, int limit);
+
+    BookDto importExternalOne(String isbn);
+
+    List<BookDto> importExternal(String query, int limit, Long categoryId);
+
     BookDto updateBookById(Long id, BookRequestDto requestDto);
 
     void delete(Long id);

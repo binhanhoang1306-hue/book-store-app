@@ -5,7 +5,6 @@ import com.example.bookstore.dto.book.BookRequestDto;
 import com.example.bookstore.dto.book.BookSearchParametersDto;
 import com.example.bookstore.dto.common.PageDto;
 import com.example.bookstore.service.BookService;
-import com.example.bookstore.service.ExternalBookSearchService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -16,6 +15,8 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestClient;
 
 @Tag(name = "Book management", description = "Endpoints for managing books")
 @RequiredArgsConstructor
@@ -36,7 +38,31 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/books")
 public class BookController {
     private final BookService bookService;
-    private final ExternalBookSearchService externalBookSearchService;
+
+    @GetMapping(value = "/covers/proxy")
+    public ResponseEntity<byte[]> proxyCover(@RequestParam("url") String url) {
+        if (!url.startsWith("https://books.google.com/")
+                && !url.startsWith("https://books.googleusercontent.com/")
+                && !url.startsWith("http://books.google.com/")) {
+            return ResponseEntity.badRequest().build();
+        }
+        try {
+            byte[] bytes = RestClient.create().get()
+                    .uri(url)
+                    .retrieve()
+                    .body(byte[].class);
+            if (bytes == null || bytes.length == 0) {
+                return ResponseEntity.notFound().build();
+            }
+            return ResponseEntity.ok()
+                    .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .cacheControl(org.springframework.http.CacheControl.maxAge(
+                            java.time.Duration.ofDays(7)))
+                    .body(bytes);
+        } catch (Exception e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
 
     @Operation(summary = "Create book",
             description = "Add a new book in the book store database")
@@ -70,6 +96,29 @@ public class BookController {
         return bookService.getRecommended(limit);
     }
 
+    @GetMapping("/external/search")
+    public List<BookDto> searchExternal(
+            @RequestParam("q") String query,
+            @RequestParam(defaultValue = "10") int limit
+    ) {
+        return bookService.searchExternal(query, limit);
+    }
+
+    @PostMapping("/external/import-one")
+    public BookDto importExternalOne(@RequestParam("isbn") String isbn) {
+        return bookService.importExternalOne(isbn);
+    }
+
+    @PostMapping("/external/import")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public List<BookDto> importExternal(
+            @RequestParam("q") String query,
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(required = false) Long categoryId
+    ) {
+        return bookService.importExternal(query, limit, categoryId);
+    }
+
     @Operation(summary = "Get book by id",
             description = "Retrieve book by id from database")
     @GetMapping("/{id}")
@@ -87,16 +136,6 @@ public class BookController {
         return bookService.search(searchParameters, pageable);
     }
 
-    @Operation(summary = "Search external books",
-            description = "Search books from Open Library / Google Books API")
-    @GetMapping("/external/search")
-    public List<BookDto> searchExternalBooks(
-            @RequestParam String q,
-            @RequestParam(defaultValue = "10") int limit,
-            @RequestParam(required = false) Long categoryId
-    ) {
-        return externalBookSearchService.searchExternalBooks(q, limit, categoryId);
-    }
 
     @Operation(summary = "Update book by id",
             description = "Update existing book by id")

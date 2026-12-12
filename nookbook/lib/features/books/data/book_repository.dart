@@ -9,6 +9,7 @@ abstract class BookRepository {
   Future<Book> getBook(int id);
   Future<List<Book>> search(String query);
   Future<List<Book>> searchExternal(String query);
+  Future<Book> importExternalBook(String isbn);
   Future<List<BookCategory>> getCategories();
   Future<List<Book>> getBooksByCategory(int categoryId);
   Future<List<Book>> getNewArrivals();
@@ -136,6 +137,10 @@ class MockBookRepository implements BookRepository {
   Future<List<Book>> searchExternal(String query) => _delay(const []);
 
   @override
+  Future<Book> importExternalBook(String isbn) =>
+      throw UnsupportedError('Import ngoài không hỗ trợ trong chế độ mock');
+
+  @override
   Future<List<BookCategory>> getCategories() =>
       _delay(List<BookCategory>.of(_categories));
 
@@ -252,6 +257,15 @@ class ApiBookRepository implements BookRepository {
     } catch (_) {
       return const [];
     }
+  }
+
+  @override
+  Future<Book> importExternalBook(String isbn) async {
+    final res = await _dio.post(
+      '/books/external/import-one',
+      queryParameters: {'isbn': isbn},
+    );
+    return Book.fromJson(res.data as Map<String, dynamic>);
   }
 
   @override

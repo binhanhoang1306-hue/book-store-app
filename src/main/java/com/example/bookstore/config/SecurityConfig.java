@@ -48,13 +48,18 @@ public class SecurityConfig {
                 .authorizeHttpRequests(
                         auth -> auth
                                 .requestMatchers(
+                                        "/books/covers/proxy",
                                         "/auth/**",
                                         "/swagger-ui/**",
                                         "/v3/api-docs/**",
                                         "/health",
                                         "/error")
                                 .permitAll()
-                                .requestMatchers(HttpMethod.GET, "/books/**", "/categories/**")
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/books/**",
+                                        "/books/covers/**",
+                                        "/categories/**")
                                 .permitAll()
                                 .anyRequest()
                                 .authenticated()
