@@ -249,7 +249,7 @@ class ApiOrderRepository implements OrderRepository {
       'size': size,
     };
     if (status != null && status.isNotEmpty) params['status'] = status;
-    if (query != null && query.isNotEmpty) params['query'] = query;
+    if (query != null && query.isNotEmpty) params['q'] = query;
 
     final res = await _dio.get('/orders/admin', queryParameters: params);
     return extractList(res.data)

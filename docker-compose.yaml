@@ -1,27 +1,6 @@
 version: '3.8'
 
 services:
-  mysqldb:
-    image: mysql:8.0.38
-    platform: linux/amd64
-    container_name: nookbook-mysql
-    restart: unless-stopped
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQLDB_ROOT_PASSWORD:-root}
-      MYSQL_DATABASE: ${MYSQLDB_DATABASE:-bookstore}
-      MYSQL_USER: ${MYSQLDB_USER:-user}
-      MYSQL_PASSWORD: ${MYSQLDB_PASSWORD:-password}
-    ports:
-      - "${MYSQLDB_LOCAL_PORT:-3306}:3306"
-    volumes:
-      - mysqldata:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u${MYSQLDB_USER:-user} -p${MYSQLDB_PASSWORD:-password}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-
   mailhog:
     image: mailhog/mailhog:latest
     container_name: nookbook-mailhog
@@ -43,16 +22,14 @@ services:
     container_name: nookbook-backend
     restart: on-failure
     depends_on:
-      mysqldb:
-        condition: service_healthy
       mailhog:
         condition: service_healthy
     ports:
       - "${SPRING_LOCAL_PORT:-8088}:8088"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysqldb:3306/${MYSQLDB_DATABASE:-bookstore}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
-      SPRING_DATASOURCE_USERNAME: ${MYSQLDB_USER:-user}
-      SPRING_DATASOURCE_PASSWORD: ${MYSQLDB_PASSWORD:-password}
+      SPRING_DATASOURCE_URL: jdbc:mysql://gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000/book_store?useSSL=true&enabledTLSProtocols=TLSv1.2&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: 2JWrtQX6BktpHpc.root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQLDB_PASSWORD}
       SPRING_MAIL_HOST: mailhog
       SPRING_MAIL_PORT: 1025
       JWT_SECRET: ${JWT_SECRET:-9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f}
@@ -79,6 +56,3 @@ services:
       - application
     ports:
       - "${FRONTEND_LOCAL_PORT:-3000}:80"
-
-volumes:
-  mysqldata:

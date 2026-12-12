@@ -23,11 +23,11 @@ class AppConfig {
       if (Uri.base.scheme == 'https') return '${Uri.base.origin}/api';
       return 'http://localhost:8088/api';
     }
-    // Android emulator không gọi được "localhost" của máy tính, phải dùng 10.0.2.2.
+    // Android dùng địa chỉ LAN của máy chạy backend.
     if (defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:8088/api';
+      return 'http://192.168.73.108:8088/api';
     }
-    return 'http://localhost:8088/api';
+    return 'http://192.168.73.108:8088/api';
   }
 
   // ---- Chỉ hiển thị trên giao diện (backend hiện chưa lưu các giá trị này) ----

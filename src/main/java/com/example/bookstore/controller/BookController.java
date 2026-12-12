@@ -49,7 +49,8 @@ public class BookController {
 
     @Operation(summary = "Get all", description = "Get list of existing books")
     @GetMapping
-    public PageDto<BookDto> getAll(@ParameterObject @PageableDefault Pageable pageable) {
+    public PageDto<BookDto> getAll(
+            @ParameterObject @PageableDefault(size = 10) Pageable pageable) {
         return bookService.findAll(pageable);
     }
 
@@ -80,7 +81,7 @@ public class BookController {
             description = "Search books by query or parameters")
     @GetMapping("/search")
     public PageDto<BookDto> searchBooks(
-            @ParameterObject @PageableDefault Pageable pageable,
+            @ParameterObject @PageableDefault(size = 10) Pageable pageable,
             BookSearchParametersDto searchParameters
     ) {
         return bookService.search(searchParameters, pageable);
