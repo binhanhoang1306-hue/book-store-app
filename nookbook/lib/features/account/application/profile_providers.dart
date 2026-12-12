@@ -177,18 +177,6 @@ class ProfileNotifier extends Notifier<UserProfile> {
     await refreshAuthMethods();
   }
 
-  Future<void> linkFacebook(String accessToken) async {
-    if (AppConfig.useMock) {
-      state = state.copyWith(
-        linkedProviders: {...state.linkedProviders, 'FACEBOOK'},
-      );
-      return;
-    }
-    final dio = ref.read(dioProvider);
-    await dio.post('/users/me/oauth/facebook', data: {'token': accessToken});
-    await refreshAuthMethods();
-  }
-
   Future<void> linkGoogleIdToken(String idToken) async {
     if (AppConfig.useMock) {
       state = state.copyWith(

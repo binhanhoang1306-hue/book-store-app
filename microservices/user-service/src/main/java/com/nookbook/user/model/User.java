@@ -65,7 +65,7 @@ public class User implements UserDetails {
     private boolean isDeleted = false;
 
     public enum AuthProvider {
-        LOCAL, GOOGLE, FACEBOOK
+        LOCAL, GOOGLE
     }
 
     @Override

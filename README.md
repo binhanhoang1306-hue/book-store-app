@@ -232,24 +232,23 @@ Module này bổ trợ cho 5 service nghiệp vụ chính, không tính là serv
 
 ## 4. Hướng dẫn Chạy Ứng dụng
 
-### 4.1 Khởi chạy bằng Docker Compose (Khuyến nghị)
-Hệ thống hỗ trợ khởi chạy toàn diện bao gồm: MySQL 8, Backend Spring Boot, MailHog (kiểm tra email), và Flutter Web:
+### 4.1 Khởi chạy toàn bộ bằng Docker Compose (không cần `.env`)
+Máy mới chỉ cần cài Docker Desktop, clone repository rồi chạy lệnh sau. Compose tự dùng cấu hình mặc định dành cho phát triển local, không cần nhập database password hay JWT secret:
 
-```bash
-# Khởi chạy dịch vụ backend + database + mailhog
+```powershell
 docker compose up -d --build
-
-# Hoặc khởi chạy kèm theo Frontend Web phục vụ qua Nginx (Profile 'web')
-docker compose --profile web up -d --build
 ```
+
+- **Flutter Web App**: `http://localhost:3000`
 - **Backend API & Swagger**: `http://localhost:8088/api/swagger-ui/index.html`
 - **MailHog Web UI**: `http://localhost:8025`
-- **Flutter Web App**: `http://localhost:3000` (khi dùng `--profile web`)
+
+File `.env` là tùy chọn, chỉ cần khi muốn đổi cấu hình mặc định hoặc bật đăng nhập OAuth bằng thông tin ứng dụng của riêng bạn. Đăng nhập email/mật khẩu và dữ liệu mẫu hoạt động mà không cần OAuth; tài khoản mẫu ở mục 5. Các giá trị mặc định trong Compose chỉ dành cho phát triển local, không dùng khi triển khai production.
 
 ### 4.2 Khởi chạy Thủ công từng phần
 
 #### Backend (Spring Boot)
-1. Cấu hình file `.env` (sao chép từ `.env.example`).
+1. Tạo `.env` từ `.env.example` nếu muốn dùng các cổng/thông tin cấu hình khác mặc định. Bước này không cần khi chạy theo hướng dẫn Docker Compose ở trên.
 2. Khởi động MySQL database (port 3306) và MailHog (port 1025).
 3. Chạy lệnh:
 ```bash
@@ -291,7 +290,9 @@ Hệ thống đã nạp sẵn dữ liệu mẫu thực tế qua Liquibase change
 
 ---
 
-## 6. Hướng dẫn Cấu hình Đăng nhập OAuth2 (Google & Facebook)
+## 6. Hướng dẫn Cấu hình Đăng nhập OAuth2 (Google)
+
+OAuth là tùy chọn, không bắt buộc để chạy ứng dụng hoặc đăng nhập bằng tài khoản mẫu. Muốn dùng OAuth, mỗi môi trường cần tự cấu hình thông tin ứng dụng tương ứng; không commit client secret vào repository. Frontend Docker Compose mặc định chỉ phục vụ HTTP để chạy ngay sau khi clone. Nếu cần HTTPS, hãy tự cấu hình HTTPS/reverse proxy riêng.
 
 ### Google Sign-In
 1. Truy cập **Google Cloud Console** -> **APIs & Services** -> **Credentials**.
@@ -300,21 +301,6 @@ Hệ thống đã nạp sẵn dữ liệu mẫu thực tế qua Liquibase change
    - Android application: Đăng ký package name `com.example.nookbook` và mã SHA-1 fingerprint từ máy phát triển.
 3. Cập nhật `GOOGLE_CLIENT_ID` vào file `.env` (Backend) và thẻ `<meta name="google-signin-client_id" content="...">` trong `nookbook/web/index.html`.
 4. Cập nhật `GOOGLE_CLIENT_SECRET` vào `.env` để backend đổi mã đăng nhập với Google. Không đưa Client Secret vào frontend hoặc chia sẻ công khai.
-
-### Facebook Login
-1. Truy cập **Meta for Developers** -> Tạo ứng dụng loại **Consumer / Authenticate**.
-2. Kích hoạt sản phẩm **Facebook Login**.
-3. Lấy `App ID` và `App Secret`, nạp vào `FACEBOOK_APP_ID` và `FACEBOOK_APP_SECRET` trong `.env`.
-4. Bật **Login with the JavaScript SDK**, thêm `localhost` vào danh sách domain được phép của JavaScript SDK và build lại frontend. Docker Compose tự truyền `FACEBOOK_APP_ID` vào bản web; không đưa App Secret vào frontend.
-5. Với Android, điền App ID vào `nookbook/android/app/src/main/res/values/strings.xml`.
-6. Facebook Login yêu cầu HTTPS trên web. Cài `mkcert` trên Windows, rồi tạo chứng chỉ local một lần:
-   ```powershell
-   mkcert -install
-   New-Item -ItemType Directory -Force nookbook/certs
-   mkcert -cert-file nookbook/certs/localhost.pem -key-file nookbook/certs/localhost-key.pem localhost 127.0.0.1 ::1
-   docker compose --profile web up -d --build
-   ```
-   Mở `https://localhost` để thử Facebook Login; `http://localhost` vẫn dùng được. Chứng chỉ và khóa nằm trong `nookbook/certs/` (đã được gitignore). Nếu dùng Google trên HTTPS, thêm `https://localhost` vào Authorized JavaScript origins của Google OAuth Client.
 
 ---
 

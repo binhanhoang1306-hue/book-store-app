@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:nookbook/core/config/app_config.dart';
@@ -162,42 +161,6 @@ class AccountPage extends ConsumerWidget {
       );
     }
 
-    Future<void> linkFacebook() async {
-      try {
-        if (AppConfig.useMock) {
-          await ref
-              .read(profileProvider.notifier)
-              .linkFacebook('mock-facebook-token');
-        } else {
-          final result = await FacebookAuth.instance.login(
-            permissions: ['email', 'public_profile'],
-          );
-          if (result.status == LoginStatus.cancelled) return;
-          if (result.status != LoginStatus.success) {
-            throw Exception(result.message ?? 'Không thể liên kết Facebook.');
-          }
-          final token = result.accessToken?.tokenString;
-          if (token == null || token.isEmpty) {
-            throw Exception('Không nhận được access token từ Facebook.');
-          }
-          await ref.read(profileProvider.notifier).linkFacebook(token);
-        }
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Đã liên kết Facebook với tài khoản.'),
-            ),
-          );
-        }
-      } catch (e) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(errorMessage(e))));
-        }
-      }
-    }
-
     Future<void> linkGoogle() async {
       try {
         if (AppConfig.useMock) {
@@ -348,20 +311,6 @@ class AccountPage extends ConsumerWidget {
                         ),
                       )
                     : linkGoogle,
-              ),
-              _Item(
-                icon: Icons.facebook,
-                label: 'Facebook',
-                trailing: profile.linkedProviders.contains('FACEBOOK')
-                    ? 'Đã liên kết'
-                    : 'Liên kết',
-                onTap: profile.linkedProviders.contains('FACEBOOK')
-                    ? () => ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Facebook đã được liên kết.'),
-                        ),
-                      )
-                    : linkFacebook,
               ),
               _Item(
                 icon: Icons.notifications_none,

@@ -54,8 +54,7 @@ public class User implements UserDetails {
 
     public enum AuthProvider {
         LOCAL,
-        GOOGLE,
-        FACEBOOK
+        GOOGLE
     }
 
     @Override

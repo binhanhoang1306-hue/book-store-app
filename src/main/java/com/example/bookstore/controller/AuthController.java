@@ -60,13 +60,6 @@ public class AuthController {
         return userService.loginWithGoogleAuthorizationCode(requestDto.code());
     }
 
-    @Operation(summary = "Facebook OAuth login", description = "Login with Facebook access token")
-    @PostMapping("/oauth/facebook")
-    public UserLoginResponseDto loginWithFacebook(
-            @RequestBody @Valid OAuthLoginRequestDto requestDto) {
-        return userService.loginWithOAuth(requestDto.token(), AuthProvider.FACEBOOK);
-    }
-
     @Operation(summary = "Forgot password", description = "Request password reset email")
     @PostMapping("/forgot-password")
     public void forgotPassword(
