@@ -1,6 +1,6 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:nookbook/core/theme/app_colors.dart';
+import 'package:nookbook/core/config/app_config.dart';
 import 'package:nookbook/features/books/domain/book.dart';
 
 /// Ảnh bìa: hỗ trợ URL mạng, asset trong máy, hoặc ô giữ chỗ khi chưa có ảnh.
@@ -25,11 +25,22 @@ class BookCover extends StatelessWidget {
         errorBuilder: (_, __, ___) => placeholder,
       );
     } else {
-      image = CachedNetworkImage(
-        imageUrl: url,
+      final resolvedUrl = url.startsWith('/api/')
+          ? AppConfig.baseUrl.substring(
+              0,
+              AppConfig.baseUrl.length - '/api'.length,
+            ) + url
+          : url;
+      image = Image.network(
+        resolvedUrl,
         fit: BoxFit.contain,
-        placeholder: (_, __) => const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        errorWidget: (_, __, ___) => placeholder,
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          if (wasSynchronouslyLoaded || frame != null) return child;
+          return const Center(
+            child: CircularProgressIndicator(strokeWidth: 2),
+          );
+        },
+        errorBuilder: (_, __, ___) => placeholder,
       );
     }
     return SizedBox(height: height, child: image);

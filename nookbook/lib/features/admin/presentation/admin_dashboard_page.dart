@@ -27,7 +27,8 @@ class AdminDashboardPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final books = ref.watch(booksProvider);
-    final orders = ref.watch(ordersProvider);
+    const adminFilter = AdminOrderFilter();
+    final orders = ref.watch(adminOrdersProvider(adminFilter));
     final stats = ref.watch(adminStatsProvider).valueOrNull;
     final now = DateTime.now();
 
@@ -38,7 +39,7 @@ class AdminDashboardPage extends ConsumerWidget {
           message: errorMessage(e),
           onRetry: () {
             ref.invalidate(adminStatsProvider);
-            ref.invalidate(ordersProvider);
+            ref.invalidate(adminOrdersProvider(adminFilter));
             ref.invalidate(booksProvider);
           },
         ),

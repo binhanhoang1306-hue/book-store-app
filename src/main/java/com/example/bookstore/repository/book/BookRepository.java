@@ -11,6 +11,9 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface BookRepository extends JpaRepository<Book, Long>,
         JpaSpecificationExecutor<Book> {
+
+    Optional<Book> findByIsbn(String isbn);
+
     @EntityGraph(attributePaths = "categories")
     Optional<Book> findById(Long id);
 

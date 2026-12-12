@@ -245,14 +245,33 @@ class _NoResults extends ConsumerWidget {
   }
 }
 
-class _ResultTile extends StatelessWidget {
+class _ResultTile extends ConsumerWidget {
   const _ResultTile({required this.book, this.isExternal = false});
 
   final Book book;
   final bool isExternal;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    Future<void> importAndOpen() async {
+      if (book.isbn == null || book.isbn!.isEmpty) return;
+      try {
+        final imported = await ref
+            .read(bookRepositoryProvider)
+            .importExternalBook(book.isbn!);
+        ref.invalidate(booksProvider);
+        if (context.mounted) {
+          context.push(AppRoutes.bookDetail(imported.id));
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(errorMessage(e))),
+          );
+        }
+      }
+    }
+
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
@@ -263,7 +282,9 @@ class _ResultTile extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: isExternal ? null : () => context.push(AppRoutes.bookDetail(book.id)),
+        onTap: isExternal
+            ? importAndOpen
+            : () => context.push(AppRoutes.bookDetail(book.id)),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -281,7 +302,24 @@ class _ResultTile extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(book.author, style: AppTextStyles.bodySmall()),
                     const SizedBox(height: 6),
-                    PriceText(price: book.price),
+                    if (book.price > 0)
+                      PriceText(price: book.price)
+                    else
+                      Text(
+                        'Giá chưa cập nhật',
+                        style: AppTextStyles.bodySmall(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    if (isExternal) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Nhấn để xem chi tiết',
+                        style: AppTextStyles.bodySmall(
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

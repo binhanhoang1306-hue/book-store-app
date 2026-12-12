@@ -195,7 +195,9 @@ class _BookDetailPageState extends ConsumerState<BookDetailPage> {
                       label: 'Thêm vào giỏ',
                       icon: Icons.shopping_bag_outlined,
                       loading: _busy,
-                      onPressed: (!b.inStock) ? null : () => _addToCart(b),
+                      onPressed: (!b.inStock || b.price <= 0)
+                          ? null
+                          : () => _addToCart(b),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -203,8 +205,9 @@ class _BookDetailPageState extends ConsumerState<BookDetailPage> {
                     child: PrimaryButton(
                       label: 'Mua ngay',
                       loading: _busy,
-                      onPressed:
-                          (!b.inStock) ? null : () => _addToCart(b, buyNow: true),
+                      onPressed: (!b.inStock || b.price <= 0)
+                          ? null
+                          : () => _addToCart(b, buyNow: true),
                     ),
                   ),
                 ],

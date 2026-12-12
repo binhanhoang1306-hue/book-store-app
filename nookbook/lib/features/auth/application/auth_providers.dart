@@ -45,7 +45,12 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<void> _restore() async {
     final token = await ref.read(tokenStorageProvider).read();
     final prefs = await SharedPreferences.getInstance();
-    final loggedIn = token != null && token.isNotEmpty;
+    final loggedIn =
+        token != null && token.isNotEmpty && isTokenValid(token);
+    if (!loggedIn && token != null) {
+      await ref.read(tokenStorageProvider).clear();
+      await prefs.remove(_adminKey);
+    }
     final roles = loggedIn ? readRoles(token) : null;
     final isAdmin = loggedIn && ((prefs.getBool(_adminKey) ?? false) || (roles != null && hasAdminRole(roles)));
     state = AuthState(
@@ -70,8 +75,8 @@ class AuthNotifier extends Notifier<AuthState> {
     final prefs = await SharedPreferences.getInstance();
     final isAdmin = asAdmin || (roles != null && hasAdminRole(roles));
     await prefs.setBool(_adminKey, isAdmin);
-    await ref.read(profileProvider.notifier).onLogin(email);
     state = AuthState(initialized: true, isLoggedIn: true, isAdmin: isAdmin);
+    ref.read(profileProvider.notifier).onLogin(email);
   }
 
   Future<void> loginWithGoogle(String idToken) async {
@@ -94,8 +99,8 @@ class AuthNotifier extends Notifier<AuthState> {
     await ref.read(tokenStorageProvider).save(token);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_adminKey, false);
-    await ref.read(profileProvider.notifier).fetchProfile();
     state = const AuthState(initialized: true, isLoggedIn: true, isAdmin: false);
+    ref.read(profileProvider.notifier).fetchProfile();
   }
 
   Future<void> loginWithFacebook(String accessToken) async {

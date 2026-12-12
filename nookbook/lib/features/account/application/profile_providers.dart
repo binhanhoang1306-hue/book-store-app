@@ -233,7 +233,7 @@ class ProfileNotifier extends Notifier<UserProfile> {
       state = UserProfile(email: email);
       await _save();
     }
-    await fetchProfile();
+    fetchProfile();
   }
 
   /// Gọi sau khi đăng ký thành công (Họ + Tên, địa chỉ nhập lúc đăng ký).

@@ -52,6 +52,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   void _navigateAfterLogin() {
     if (!mounted) return;
+    final auth = ref.read(authProvider);
+    if (auth.isAdmin) {
+      ref.read(redirectPathProvider.notifier).state = null;
+      context.go(AppRoutes.adminDashboard);
+      return;
+    }
     final redirect = ref.read(redirectPathProvider);
     if (redirect != null && redirect.isNotEmpty) {
       ref.read(redirectPathProvider.notifier).state = null;
