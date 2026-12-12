@@ -1,3 +1,5 @@
+import 'dart:io' show SocketException;
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nookbook/core/config/app_config.dart';
@@ -9,8 +11,9 @@ final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(
     BaseOptions(
       baseUrl: AppConfig.baseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 10),
+      connectTimeout: const Duration(seconds: 45),
+      receiveTimeout: const Duration(seconds: 45),
+      sendTimeout: const Duration(seconds: 45),
       headers: {'Content-Type': 'application/json'},
     ),
   );
@@ -33,5 +36,56 @@ final dioProvider = Provider<Dio>((ref) {
     ),
   );
 
+  dio.interceptors.add(_RetryInterceptor(dio));
+
   return dio;
 });
+
+class _RetryInterceptor extends Interceptor {
+  _RetryInterceptor(this._dio);
+
+  static const int _maxRetries = 2;
+  static const Duration _retryDelay = Duration(seconds: 2);
+  static const String _retryCountKey = '_retryCount';
+
+  final Dio _dio;
+
+  @override
+  Future<void> onError(
+    DioException err,
+    ErrorInterceptorHandler handler,
+  ) async {
+    final options = err.requestOptions;
+    final retryCount = (options.extra[_retryCountKey] as int?) ?? 0;
+
+    if (!_shouldRetry(err) || retryCount >= _maxRetries) {
+      return handler.next(err);
+    }
+
+    await Future<void>.delayed(_retryDelay);
+    if (options.cancelToken?.isCancelled ?? false) {
+      return handler.next(err);
+    }
+
+    options.extra[_retryCountKey] = retryCount + 1;
+    try {
+      final response = await _dio.fetch<dynamic>(options);
+      return handler.resolve(response);
+    } on DioException catch (retryError) {
+      return handler.next(retryError);
+    }
+  }
+
+  bool _shouldRetry(DioException err) {
+    if (err.requestOptions.method.toUpperCase() != 'GET') {
+      return false;
+    }
+    if (err.requestOptions.cancelToken?.isCancelled ?? false) {
+      return false;
+    }
+    return err.type == DioExceptionType.connectionTimeout ||
+        err.type == DioExceptionType.receiveTimeout ||
+        err.type == DioExceptionType.connectionError ||
+        err.error is SocketException;
+  }
+}
