@@ -4,6 +4,12 @@ import 'package:nookbook/core/config/app_config.dart';
 import 'package:nookbook/core/network/token_storage.dart';
 import 'package:nookbook/features/auth/application/auth_providers.dart';
 
+bool isCurrentSessionUnauthorized(DioException error, String? currentToken) {
+  return error.response?.statusCode == 401 &&
+      currentToken != null &&
+      error.requestOptions.headers['Authorization'] == 'Bearer $currentToken';
+}
+
 /// Dio dùng chung: tự gắn "Authorization: Bearer <token>" nếu đã đăng nhập.
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(
@@ -25,8 +31,12 @@ final dioProvider = Provider<Dio>((ref) {
         handler.next(options);
       },
       onError: (DioException error, handler) async {
-        if (error.response?.statusCode == 401) {
-          await ref.read(authProvider.notifier).onSessionExpired();
+        if (error.response?.statusCode == 401 &&
+            error.requestOptions.headers['Authorization'] is String) {
+          final currentToken = await ref.read(tokenStorageProvider).read();
+          if (isCurrentSessionUnauthorized(error, currentToken)) {
+            await ref.read(authProvider.notifier).onSessionExpired();
+          }
         }
         handler.next(error);
       },
