@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
+import 'package:nookbook/core/network/api_client.dart';
 import 'package:nookbook/core/utils/formatters.dart';
 import 'package:nookbook/core/utils/jwt_utils.dart';
 import 'package:nookbook/core/widgets/status_chip.dart';
@@ -27,6 +29,38 @@ class FakeCartRepo implements CartRepository {
 }
 
 void main() {
+  test('401 only expires the session whose token was rejected', () {
+    DioException unauthorized({String? authorization}) {
+      final requestOptions = RequestOptions(
+        path: '/users/me',
+        headers: {
+          if (authorization != null) 'Authorization': authorization,
+        },
+      );
+      return DioException(
+        requestOptions: requestOptions,
+        response: Response(
+          requestOptions: requestOptions,
+          statusCode: 401,
+        ),
+      );
+    }
+
+    expect(isCurrentSessionUnauthorized(unauthorized(), 'current'), isFalse);
+    expect(
+      isCurrentSessionUnauthorized(
+          unauthorized(authorization: 'Bearer old'), 'current'),
+      isFalse,
+    );
+    expect(
+      isCurrentSessionUnauthorized(
+        unauthorized(authorization: 'Bearer current'),
+        'current',
+      ),
+      isTrue,
+    );
+  });
+
   test('formatPrice thêm dấu chấm ngăn cách hàng nghìn', () {
     expect(formatPrice(129000), '129.000 ₫');
     expect(formatPrice(98000), '98.000 ₫');
@@ -65,7 +99,8 @@ void main() {
     expect(capped.map((b) => b.id), [1, 2]);
   });
 
-  testWidgets('LoginPage hiển thị các trường đăng nhập và nút OAuth', (tester) async {
+  testWidgets('LoginPage hiển thị các trường đăng nhập và nút OAuth',
+      (tester) async {
     await tester.pumpWidget(
       const ProviderScope(
         child: MaterialApp(
