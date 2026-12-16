@@ -76,6 +76,8 @@ services:
     build:
       context: ./nookbook
       dockerfile: Dockerfile
+      args:
+        FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
     container_name: nookbook-web
     restart: unless-stopped
     depends_on:

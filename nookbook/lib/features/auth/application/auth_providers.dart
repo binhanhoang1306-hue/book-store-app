@@ -45,14 +45,15 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<void> _restore() async {
     final token = await ref.read(tokenStorageProvider).read();
     final prefs = await SharedPreferences.getInstance();
-    final loggedIn =
-        token != null && token.isNotEmpty && isTokenValid(token);
+    final loggedIn = token != null && token.isNotEmpty && isTokenValid(token);
     if (!loggedIn && token != null) {
       await ref.read(tokenStorageProvider).clear();
       await prefs.remove(_adminKey);
     }
     final roles = loggedIn ? readRoles(token) : null;
-    final isAdmin = loggedIn && ((prefs.getBool(_adminKey) ?? false) || (roles != null && hasAdminRole(roles)));
+    final isAdmin = loggedIn &&
+        ((prefs.getBool(_adminKey) ?? false) ||
+            (roles != null && hasAdminRole(roles)));
     state = AuthState(
       initialized: true,
       isLoggedIn: loggedIn,
@@ -61,7 +62,8 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   /// Ném lỗi nếu đăng nhập thất bại (trang Login sẽ bắt và hiện lên).
-  Future<void> login(String email, String password, {bool asAdmin = false}) async {
+  Future<void> login(String email, String password,
+      {bool asAdmin = false}) async {
     final token = await ref
         .read(authRepositoryProvider)
         .login(email: email, password: password);
@@ -95,11 +97,20 @@ class AuthNotifier extends Notifier<AuthState> {
     await _completeSocialLogin(token);
   }
 
+  Future<void> loginWithFacebook(String accessToken) async {
+    final token = await ref
+        .read(authRepositoryProvider)
+        .loginWithFacebook(accessToken: accessToken);
+
+    await _completeSocialLogin(token);
+  }
+
   Future<void> _completeSocialLogin(String token) async {
     await ref.read(tokenStorageProvider).save(token);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_adminKey, false);
-    state = const AuthState(initialized: true, isLoggedIn: true, isAdmin: false);
+    state =
+        const AuthState(initialized: true, isLoggedIn: true, isAdmin: false);
     ref.read(profileProvider.notifier).fetchProfile();
   }
 
@@ -122,4 +133,5 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 }
 
-final authProvider = NotifierProvider<AuthNotifier, AuthState>(AuthNotifier.new);
+final authProvider =
+    NotifierProvider<AuthNotifier, AuthState>(AuthNotifier.new);

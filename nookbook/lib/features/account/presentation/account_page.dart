@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:nookbook/core/config/app_config.dart';
@@ -168,8 +169,8 @@ class AccountPage extends ConsumerWidget {
               .read(profileProvider.notifier)
               .linkGoogleIdToken('mock-google-id-token');
         } else if (kIsWeb) {
-          final code = await google_sign_in_web
-              .requestGoogleAuthorizationCode();
+          final code =
+              await google_sign_in_web.requestGoogleAuthorizationCode();
           if (code == null || code.isEmpty) {
             throw Exception('Không nhận được mã xác thực Google.');
           }
@@ -192,6 +193,50 @@ class AccountPage extends ConsumerWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Đã liên kết Google với tài khoản.')),
+          );
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(errorMessage(e))));
+        }
+      }
+    }
+
+    Future<void> linkFacebook() async {
+      try {
+        if (AppConfig.useMock) {
+          await ref
+              .read(profileProvider.notifier)
+              .linkFacebook('mock-facebook-token');
+        } else {
+          if (kIsWeb && !AppConfig.hasFacebookAppId) {
+            throw const AppException(
+              'Facebook App ID chưa được cấu hình. Hãy chạy lại Flutter với '
+              '--dart-define=FACEBOOK_APP_ID=<App ID số>.',
+            );
+          }
+          final result = await FacebookAuth.instance.login(
+            permissions: ['email', 'public_profile'],
+          );
+          if (result.status == LoginStatus.cancelled) {
+            return;
+          }
+          if (result.status != LoginStatus.success) {
+            throw Exception(result.message ?? 'Không thể liên kết Facebook.');
+          }
+          final token = result.accessToken?.tokenString;
+          if (token == null || token.isEmpty) {
+            throw Exception('Không nhận được access token từ Facebook.');
+          }
+          await ref.read(profileProvider.notifier).linkFacebook(token);
+        }
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Đã liên kết Facebook với tài khoản.'),
+            ),
           );
         }
       } catch (e) {
@@ -292,9 +337,8 @@ class AccountPage extends ConsumerWidget {
               ),
               _Item(
                 icon: Icons.lock_outline,
-                label: profile.hasPassword
-                    ? 'Đổi mật khẩu'
-                    : 'Thiết lập mật khẩu',
+                label:
+                    profile.hasPassword ? 'Đổi mật khẩu' : 'Thiết lập mật khẩu',
                 trailing: profile.hasPassword ? 'Đã thiết lập' : null,
                 onTap: changePassword,
               ),
@@ -306,11 +350,25 @@ class AccountPage extends ConsumerWidget {
                     : 'Liên kết',
                 onTap: profile.linkedProviders.contains('GOOGLE')
                     ? () => ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Google đã được liên kết.'),
-                        ),
-                      )
+                          const SnackBar(
+                            content: Text('Google đã được liên kết.'),
+                          ),
+                        )
                     : linkGoogle,
+              ),
+              _Item(
+                icon: Icons.facebook,
+                label: 'Facebook',
+                trailing: profile.linkedProviders.contains('FACEBOOK')
+                    ? 'Đã liên kết'
+                    : 'Liên kết',
+                onTap: profile.linkedProviders.contains('FACEBOOK')
+                    ? () => ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Facebook đã được liên kết.'),
+                          ),
+                        )
+                    : linkFacebook,
               ),
               _Item(
                 icon: Icons.notifications_none,
@@ -374,13 +432,13 @@ class _Group extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: AppColors.border),
-    ),
-    child: Column(children: children),
-  );
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(children: children),
+      );
 }
 
 class _Item extends StatelessWidget {
@@ -398,19 +456,19 @@ class _Item extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: Icon(icon, color: AppColors.textPrimary),
-    title: Text(label),
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (trailing != null)
-          Text(
-            trailing!,
-            style: const TextStyle(color: AppColors.textSecondary),
-          ),
-        const Icon(Icons.chevron_right, color: AppColors.textSecondary),
-      ],
-    ),
-    onTap: onTap,
-  );
+        leading: Icon(icon, color: AppColors.textPrimary),
+        title: Text(label),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (trailing != null)
+              Text(
+                trailing!,
+                style: const TextStyle(color: AppColors.textSecondary),
+              ),
+            const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+          ],
+        ),
+        onTap: onTap,
+      );
 }

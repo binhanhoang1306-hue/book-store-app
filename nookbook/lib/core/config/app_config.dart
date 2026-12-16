@@ -12,9 +12,12 @@ class AppConfig {
   AppConfig._();
 
   /// true = dùng dữ liệu giả trong code, false = gọi API thật.
-  static const bool useMock = bool.fromEnvironment('USE_MOCK', defaultValue: false);
+  static const bool useMock =
+      bool.fromEnvironment('USE_MOCK', defaultValue: false);
 
   static const String _overrideBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const String facebookAppId = String.fromEnvironment('FACEBOOK_APP_ID');
+  static bool get hasFacebookAppId => RegExp(r'^\d+$').hasMatch(facebookAppId);
 
   /// Địa chỉ backend Spring Boot (có tiền tố /api như trong README của repo).
   static String get baseUrl {
