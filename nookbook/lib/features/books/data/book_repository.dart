@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:nookbook/core/network/json_utils.dart';
 import 'package:nookbook/features/books/domain/book.dart';
 import 'package:nookbook/features/books/domain/book_category.dart';
+import 'package:nookbook/features/books/domain/category_import_result.dart';
 
 /// Giao diện (UI) chỉ biết lớp này, không biết dữ liệu đến từ mock hay API.
 abstract class BookRepository {
@@ -10,6 +11,10 @@ abstract class BookRepository {
   Future<List<Book>> search(String query);
   Future<List<Book>> searchExternal(String query);
   Future<Book> importExternalBook(String isbn);
+  Future<CategoryImportResult> importCategoryBooks(
+    int categoryId, {
+    required int targetCount,
+  });
   Future<List<BookCategory>> getCategories();
   Future<List<Book>> getBooksByCategory(int categoryId);
   Future<List<Book>> getNewArrivals();
@@ -141,6 +146,13 @@ class MockBookRepository implements BookRepository {
       throw UnsupportedError('Import ngoài không hỗ trợ trong chế độ mock');
 
   @override
+  Future<CategoryImportResult> importCategoryBooks(
+    int categoryId, {
+    required int targetCount,
+  }) =>
+      throw UnsupportedError('Import ngoài không hỗ trợ trong chế độ mock');
+
+  @override
   Future<List<BookCategory>> getCategories() =>
       _delay(List<BookCategory>.of(_categories));
 
@@ -153,8 +165,7 @@ class MockBookRepository implements BookRepository {
       _delay(List<Book>.of(_books.reversed.take(4)));
 
   @override
-  Future<List<Book>> getRecommended() =>
-      _delay(List<Book>.of(_books.take(4)));
+  Future<List<Book>> getRecommended() => _delay(List<Book>.of(_books.take(4)));
 
   @override
   Future<Book> createBook(Book book) async {
@@ -190,7 +201,10 @@ class MockBookRepository implements BookRepository {
   Future<BookCategory> createCategory(
       {required String name, String? description}) async {
     final c = BookCategory(
-        id: _nextCategoryId++, name: name, description: description, bookCount: 0);
+        id: _nextCategoryId++,
+        name: name,
+        description: description,
+        bookCount: 0);
     _categories.add(c);
     return _delay(c);
   }
@@ -236,7 +250,8 @@ class ApiBookRepository implements BookRepository {
   @override
   Future<List<Book>> search(String query) async {
     try {
-      final res = await _dio.get('/books/search', queryParameters: {'q': query});
+      final res =
+          await _dio.get('/books/search', queryParameters: {'q': query});
       final results = _parseBooks(res.data);
       if (results.isNotEmpty) return results;
     } catch (_) {}
@@ -282,6 +297,19 @@ class ApiBookRepository implements BookRepository {
       queryParameters: {'isbn': isbn},
     );
     return Book.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<CategoryImportResult> importCategoryBooks(
+    int categoryId, {
+    required int targetCount,
+  }) async {
+    final res = await _dio.post(
+      '/books/external/import-category/$categoryId',
+      queryParameters: {'targetCount': targetCount},
+      options: Options(receiveTimeout: const Duration(minutes: 2)),
+    );
+    return CategoryImportResult.fromJson(res.data as Map<String, dynamic>);
   }
 
   @override

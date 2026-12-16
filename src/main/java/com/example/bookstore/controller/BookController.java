@@ -3,11 +3,14 @@ package com.example.bookstore.controller;
 import com.example.bookstore.dto.book.BookDto;
 import com.example.bookstore.dto.book.BookRequestDto;
 import com.example.bookstore.dto.book.BookSearchParametersDto;
+import com.example.bookstore.dto.book.CategoryImportSummaryDto;
 import com.example.bookstore.dto.common.PageDto;
 import com.example.bookstore.service.BookService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -116,6 +119,16 @@ public class BookController {
             @RequestParam(required = false) Long categoryId
     ) {
         return bookService.importExternal(query, limit, categoryId);
+    }
+
+    @Operation(summary = "Import books until a category reaches its target count")
+    @PostMapping("/external/import-category/{categoryId}")
+    @PreAuthorize("hasAuthority('ADMIN')")
+    public CategoryImportSummaryDto importExternalForCategory(
+            @PathVariable @Positive Long categoryId,
+            @RequestParam(defaultValue = "200") @Min(1) @Max(200) int targetCount
+    ) {
+        return bookService.importExternalForCategory(categoryId, targetCount);
     }
 
     @Operation(summary = "Get book by id",

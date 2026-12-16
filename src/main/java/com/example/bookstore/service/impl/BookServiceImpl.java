@@ -4,6 +4,7 @@ import com.example.bookstore.dto.book.BookDto;
 import com.example.bookstore.dto.book.BookDtoWithoutCategoryIds;
 import com.example.bookstore.dto.book.BookRequestDto;
 import com.example.bookstore.dto.book.BookSearchParametersDto;
+import com.example.bookstore.dto.book.CategoryImportSummaryDto;
 import com.example.bookstore.dto.common.PageDto;
 import com.example.bookstore.exception.EntityNotFoundException;
 import com.example.bookstore.mapper.BookMapper;
@@ -18,11 +19,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -32,18 +35,36 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
-@RequiredArgsConstructor
 @Service
 public class BookServiceImpl implements BookService {
+    private static final int GOOGLE_BOOKS_PAGE_SIZE = 40;
+    private static final int MAX_IMPORT_PAGES = 25;
+
     private final BookRepository bookRepository;
     private final BookMapper bookMapper;
     private final BookSpecificationBuilder bookSpecificationBuilder;
     private final CategoryRepository categoryRepository;
     private final ObjectMapper objectMapper;
-    private final RestClient restClient = RestClient.create();
+    private final RestClient restClient;
 
     @Value("${google.books.api-key:}")
     private String googleBooksApiKey;
+
+    public BookServiceImpl(
+            BookRepository bookRepository,
+            BookMapper bookMapper,
+            BookSpecificationBuilder bookSpecificationBuilder,
+            CategoryRepository categoryRepository,
+            ObjectMapper objectMapper,
+            RestClient.Builder restClientBuilder
+    ) {
+        this.bookRepository = bookRepository;
+        this.bookMapper = bookMapper;
+        this.bookSpecificationBuilder = bookSpecificationBuilder;
+        this.categoryRepository = categoryRepository;
+        this.objectMapper = objectMapper;
+        this.restClient = restClientBuilder.build();
+    }
 
     @Override
     public BookDto save(BookRequestDto requestDto) {
@@ -126,21 +147,36 @@ public class BookServiceImpl implements BookService {
 
     @Override
     public List<BookDto> searchExternal(String query, int limit) {
+        return searchExternal(query, limit, 0, null);
+    }
+
+    private List<BookDto> searchExternal(
+            String query,
+            int limit,
+            int startIndex,
+            String language
+    ) {
         if (query == null || query.isBlank()) {
             return List.of();
         }
-        int safeLimit = Math.min(Math.max(limit, 1), 50);
+        int safeLimit = Math.min(Math.max(limit, 1), GOOGLE_BOOKS_PAGE_SIZE);
         try {
             String body = restClient.get()
-                    .uri(uriBuilder -> uriBuilder
-                            .scheme("https")
-                            .host("www.googleapis.com")
-                            .path("/books/v1/volumes")
-                            .queryParam("q", query.trim())
-                            .queryParam("printType", "books")
-                            .queryParam("maxResults", safeLimit)
-                            .queryParam("key", googleBooksApiKey)
-                            .build())
+                    .uri(uriBuilder -> {
+                        var builder = uriBuilder
+                                .scheme("https")
+                                .host("www.googleapis.com")
+                                .path("/books/v1/volumes")
+                                .queryParam("q", query.trim())
+                                .queryParam("printType", "books")
+                                .queryParam("maxResults", safeLimit)
+                                .queryParam("startIndex", Math.max(startIndex, 0))
+                                .queryParam("key", googleBooksApiKey);
+                        if (language != null && !language.isBlank()) {
+                            builder.queryParam("langRestrict", language);
+                        }
+                        return builder.build();
+                    })
                     .retrieve()
                     .body(String.class);
             if (body == null) {
@@ -199,6 +235,145 @@ public class BookServiceImpl implements BookService {
             throw new IllegalArgumentException("Không thể tìm kiếm sách Google Books: "
                     + e.getMessage(), e);
         }
+    }
+
+    @Override
+    public CategoryImportSummaryDto importExternalForCategory(
+            Long categoryId,
+            int targetCount
+    ) {
+        if (targetCount < 1 || targetCount > 200) {
+            throw new IllegalArgumentException("Số sách mục tiêu phải từ 1 đến 200");
+        }
+        Category category = categoryRepository.findById(categoryId).orElseThrow(
+                () -> new EntityNotFoundException("Không tìm thấy thể loại: " + categoryId)
+        );
+
+        long totalCount = bookRepository.countByCategoriesId(categoryId);
+        int addedCount = 0;
+        int startIndex = 0;
+        int consecutiveEmptyPages = 0;
+        Set<String> seenIsbns = new HashSet<>();
+        String query = googleBooksQueryForCategory(category);
+
+        for (int page = 0;
+                totalCount < targetCount && page < MAX_IMPORT_PAGES;
+                page++) {
+            List<BookDto> candidates = searchExternal(
+                    query, GOOGLE_BOOKS_PAGE_SIZE, startIndex, "vi");
+            if (candidates.isEmpty()) {
+                consecutiveEmptyPages++;
+                if (consecutiveEmptyPages >= 3) {
+                    break;
+                }
+                startIndex += GOOGLE_BOOKS_PAGE_SIZE;
+                continue;
+            }
+            consecutiveEmptyPages = 0;
+
+            for (BookDto candidate : candidates) {
+                if (totalCount >= targetCount) {
+                    break;
+                }
+                String isbn = candidate.getIsbn() == null
+                        ? ""
+                        : candidate.getIsbn().replace("-", "").trim();
+                if (isbn.isBlank() || !seenIsbns.add(isbn)) {
+                    continue;
+                }
+
+                Optional<Book> existing = bookRepository.findByIsbn(isbn);
+                if (existing.isPresent()) {
+                    Book book = existing.get();
+                    boolean alreadyInCategory = book.getCategories().stream()
+                            .anyMatch(existingCategory ->
+                                    categoryId.equals(existingCategory.getId()));
+                    if (alreadyInCategory) {
+                        continue;
+                    }
+                    book.getCategories().add(category);
+                    bookRepository.save(book);
+                    totalCount++;
+                    addedCount++;
+                    continue;
+                }
+
+                Book book = new Book();
+                book.setTitle(truncate(candidate.getTitle(), 255));
+                book.setAuthor(truncate(candidate.getAuthor(), 255));
+                book.setIsbn(isbn);
+                book.setPrice(candidate.getPrice() == null
+                        ? BigDecimal.ZERO
+                        : candidate.getPrice());
+                book.setDescription(truncate(candidate.getDescription(), 255));
+                book.setCoverImage(candidate.getCoverImage());
+                book.setStock(20);
+                book.setCategories(new HashSet<>(Set.of(category)));
+                bookRepository.save(book);
+                totalCount++;
+                addedCount++;
+            }
+
+            startIndex += GOOGLE_BOOKS_PAGE_SIZE;
+        }
+
+        return new CategoryImportSummaryDto(
+                categoryId,
+                category.getName(),
+                addedCount,
+                totalCount
+        );
+    }
+
+    private String googleBooksQueryForCategory(Category category) {
+        String categoryName = category.getName();
+        String normalized = Normalizer.normalize(categoryName, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'D')
+                .replace("&", " ")
+                .replaceAll("\\s+", " ")
+                .trim()
+                .toLowerCase(Locale.ROOT);
+        String seededCategoryQuery = switch (category.getId().intValue()) {
+            case 1 -> "subject:fiction";
+            case 2 -> "subject:self-help";
+            case 3 -> "subject:business";
+            case 4 -> "subject:juvenile";
+            case 5 -> "subject:history";
+            case 6 -> "subject:art";
+            case 7 -> "subject:science";
+            case 8 -> "subject:psychology";
+            default -> "";
+        };
+        if (!seededCategoryQuery.isBlank()) {
+            return seededCategoryQuery;
+        }
+        if (normalized.startsWith("van hoc")) {
+            return "subject:fiction";
+        }
+        if (normalized.startsWith("phat trien ban than")) {
+            return "subject:self-help";
+        }
+        if (normalized.startsWith("kinh te")) {
+            return "subject:business";
+        }
+        if (normalized.startsWith("thieu nhi")) {
+            return "subject:juvenile";
+        }
+        if (normalized.startsWith("lich su")) {
+            return "subject:history";
+        }
+        if (normalized.startsWith("nghe thuat")) {
+            return "subject:art";
+        }
+        if (normalized.startsWith("khoa hoc")) {
+            return "subject:science";
+        }
+        if (normalized.startsWith("tam ly")) {
+            return "subject:psychology";
+        }
+        return categoryName;
     }
 
     @Override
