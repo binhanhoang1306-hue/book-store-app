@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -37,7 +38,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   void initState() {
     super.initState();
     _googleSignIn = GoogleSignIn(
-      clientId: '39646481924-e5d2d9oqepclfjlejtte8iptpg31qmqv.apps.googleusercontent.com',
+      clientId:
+          '39646481924-e5d2d9oqepclfjlejtte8iptpg31qmqv.apps.googleusercontent.com',
       scopes: ['openid', 'email', 'profile'],
     );
   }
@@ -91,13 +93,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     });
     try {
       if (AppConfig.useMock) {
-        await ref.read(authProvider.notifier).loginWithGoogle('mock-google-id-token');
+        await ref
+            .read(authProvider.notifier)
+            .loginWithGoogle('mock-google-id-token');
         _navigateAfterLogin();
         return;
       }
       if (kIsWeb) {
-        final code =
-            await google_sign_in_web.requestGoogleAuthorizationCode();
+        final code = await google_sign_in_web.requestGoogleAuthorizationCode();
         if (code == null || code.isEmpty) {
           throw const AppException('Không nhận được mã đăng nhập Google.');
         }
@@ -139,6 +142,54 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
+  Future<void> _loginWithFacebook() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      if (AppConfig.useMock) {
+        await ref
+            .read(authProvider.notifier)
+            .loginWithFacebook('mock-facebook-access-token');
+        _navigateAfterLogin();
+        return;
+      }
+      if (kIsWeb && !AppConfig.hasFacebookAppId) {
+        throw const AppException(
+          'Facebook App ID chưa được cấu hình. Hãy chạy lại Flutter với '
+          '--dart-define=FACEBOOK_APP_ID=<App ID số>.',
+        );
+      }
+      late final LoginResult result;
+      try {
+        result = await FacebookAuth.instance.login(
+          permissions: ['email', 'public_profile'],
+        );
+      } catch (e) {
+        throw AppException('Lỗi Facebook SDK: $e');
+      }
+      if (result.status == LoginStatus.cancelled) {
+        return;
+      }
+      if (result.status != LoginStatus.success) {
+        throw AppException(
+          result.message ?? 'Đăng nhập Facebook không thành công.',
+        );
+      }
+      final token = result.accessToken?.tokenString;
+      if (token == null || token.isEmpty) {
+        throw const AppException('Không nhận được access token từ Facebook.');
+      }
+      await ref.read(authProvider.notifier).loginWithFacebook(token);
+      _navigateAfterLogin();
+    } catch (e) {
+      if (mounted) setState(() => _error = errorMessage(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _showForgotPasswordDialog() async {
     final emailCtrl = TextEditingController(text: _email.text.trim());
     final formKey = GlobalKey<FormState>();
@@ -156,15 +207,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               children: [
                 const Text(
                   'Nhập email của bạn để nhận mã liên kết đặt lại mật khẩu.',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                  style:
+                      TextStyle(color: AppColors.textSecondary, fontSize: 13),
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: emailCtrl,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(hintText: 'ban@email.com'),
-                  validator: (v) =>
-                      (v == null || !v.contains('@')) ? 'Nhập email hợp lệ' : null,
+                  validator: (v) => (v == null || !v.contains('@'))
+                      ? 'Nhập email hợp lệ'
+                      : null,
                 ),
               ],
             ),
@@ -188,7 +241,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           Navigator.pop(ctx);
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('Đã gửi liên kết đặt lại mật khẩu đến email của bạn!'),
+                              content: Text(
+                                  'Đã gửi liên kết đặt lại mật khẩu đến email của bạn!'),
                             ),
                           );
                           _showResetPasswordDialog();
@@ -207,7 +261,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
                     )
                   : const Text('Gửi yêu cầu'),
             ),
@@ -236,22 +291,27 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 children: [
                   const Text(
                     'Nhập mã token từ email và mật khẩu mới.',
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                    style:
+                        TextStyle(color: AppColors.textSecondary, fontSize: 13),
                   ),
                   const SizedBox(height: 14),
                   TextFormField(
                     controller: tokenCtrl,
-                    decoration: const InputDecoration(hintText: 'Mã xác nhận (token)'),
-                    validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? 'Nhập mã token' : null,
+                    decoration:
+                        const InputDecoration(hintText: 'Mã xác nhận (token)'),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Nhập mã token'
+                        : null,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: newPassCtrl,
                     obscureText: true,
-                    decoration: const InputDecoration(hintText: 'Mật khẩu mới (ít nhất 6 ký tự)'),
-                    validator: (v) =>
-                        (v == null || v.length < 6) ? 'Tối thiểu 6 ký tự' : null,
+                    decoration: const InputDecoration(
+                        hintText: 'Mật khẩu mới (ít nhất 6 ký tự)'),
+                    validator: (v) => (v == null || v.length < 6)
+                        ? 'Tối thiểu 6 ký tự'
+                        : null,
                   ),
                 ],
               ),
@@ -277,7 +337,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           Navigator.pop(ctx);
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('Đặt lại mật khẩu thành công! Vui lòng đăng nhập.'),
+                              content: Text(
+                                  'Đặt lại mật khẩu thành công! Vui lòng đăng nhập.'),
                             ),
                           );
                         }
@@ -288,14 +349,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           );
                         }
                       } finally {
-                        if (ctx.mounted) setDialogState(() => resetting = false);
+                        if (ctx.mounted)
+                          setDialogState(() => resetting = false);
                       }
                     },
               child: resetting
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
                     )
                   : const Text('Đổi mật khẩu'),
             ),
@@ -352,7 +415,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      _admin ? 'Đăng nhập quản trị' : 'Thật vui khi gặp lại bạn.',
+                      _admin
+                          ? 'Đăng nhập quản trị'
+                          : 'Thật vui khi gặp lại bạn.',
                       style: AppTextStyles.displayMedium(),
                     ),
                     const SizedBox(height: 8),
@@ -370,7 +435,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
                       decoration: InputDecoration(
-                        hintText: _admin ? 'admin@nookbook.vn' : 'ban@email.com',
+                        hintText:
+                            _admin ? 'admin@nookbook.vn' : 'ban@email.com',
                       ),
                       validator: (v) => (v == null || !v.contains('@'))
                           ? 'Nhập email hợp lệ'
@@ -442,9 +508,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         children: [
                           Expanded(
                             child: OutlinedActionButton(
-                              label: 'Tiếp tục với Google',
+                              label: 'Google',
                               leading: const _GoogleBrandMark(),
                               onPressed: _loading ? null : _loginWithGoogle,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: OutlinedActionButton(
+                              label: 'Facebook',
+                              leading: const Icon(
+                                Icons.facebook,
+                                size: 20,
+                                color: Color(0xFF1877F2),
+                              ),
+                              onPressed: _loading ? null : _loginWithFacebook,
                             ),
                           ),
                         ],

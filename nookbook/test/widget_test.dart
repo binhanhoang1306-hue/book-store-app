@@ -112,6 +112,8 @@ void main() {
 
     expect(find.text('Đăng nhập'), findsWidgets);
     expect(find.byType(TextField), findsNWidgets(2)); // Email & Mật khẩu
+    expect(find.text('Google'), findsOneWidget);
+    expect(find.text('Facebook'), findsOneWidget);
   });
 
   testWidgets('CartPage render thành công với ProviderScope', (tester) async {

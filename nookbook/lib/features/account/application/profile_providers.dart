@@ -40,14 +40,15 @@ class UserProfile {
     String? address,
     Set<String>? linkedProviders,
     bool? hasPassword,
-  }) => UserProfile(
-    name: name ?? this.name,
-    email: email ?? this.email,
-    phone: phone ?? this.phone,
-    address: address ?? this.address,
-    linkedProviders: linkedProviders ?? this.linkedProviders,
-    hasPassword: hasPassword ?? this.hasPassword,
-  );
+  }) =>
+      UserProfile(
+        name: name ?? this.name,
+        email: email ?? this.email,
+        phone: phone ?? this.phone,
+        address: address ?? this.address,
+        linkedProviders: linkedProviders ?? this.linkedProviders,
+        hasPassword: hasPassword ?? this.hasPassword,
+      );
 }
 
 class ProfileNotifier extends Notifier<UserProfile> {
@@ -174,6 +175,18 @@ class ProfileNotifier extends Notifier<UserProfile> {
       '/users/me/password',
       data: {'password': password, 'repeatPassword': repeatPassword},
     );
+    await refreshAuthMethods();
+  }
+
+  Future<void> linkFacebook(String accessToken) async {
+    if (AppConfig.useMock) {
+      state = state.copyWith(
+        linkedProviders: {...state.linkedProviders, 'FACEBOOK'},
+      );
+      return;
+    }
+    final dio = ref.read(dioProvider);
+    await dio.post('/users/me/oauth/facebook', data: {'token': accessToken});
     await refreshAuthMethods();
   }
 
