@@ -37,3 +37,4 @@ build/
 nookbook/certs/
 
 .kilo/
+.comparison/
