@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">nookbook</string>
-    <string name="facebook_app_id">YOUR_FACEBOOK_APP_ID</string>
-    <string name="fb_login_protocol_scheme">fbYOUR_FACEBOOK_APP_ID</string>
-    <string name="facebook_client_token">YOUR_FACEBOOK_CLIENT_TOKEN</string>
+    <string name="facebook_app_id">1465089258505366</string>
+    <string name="fb_login_protocol_scheme">fb1465089258505366</string>
+    <string name="facebook_client_token">74fc4319615feb4bda6658dc12a0784c</string>
 </resources>
