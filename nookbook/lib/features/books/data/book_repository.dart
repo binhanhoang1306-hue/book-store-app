@@ -249,32 +249,13 @@ class ApiBookRepository implements BookRepository {
 
   @override
   Future<List<Book>> search(String query) async {
-    try {
-      final res =
-          await _dio.get('/books/search', queryParameters: {'q': query});
-      final results = _parseBooks(res.data);
-      if (results.isNotEmpty) return results;
-    } catch (_) {}
-
-    final found = <int, Book>{};
-    for (final param in const ['titles', 'authors']) {
-      try {
-        final res =
-            await _dio.get('/books/search', queryParameters: {param: query});
-        for (final b in _parseBooks(res.data)) {
-          found[b.id] = b;
-        }
-      } catch (_) {}
-    }
-    if (found.isNotEmpty) {
-      return found.values.where((b) => _matches(b, query)).toList();
-    }
-    try {
-      final all = await getBooks();
-      return all.where((b) => _matches(b, query)).toList();
-    } catch (_) {
-      return const [];
-    }
+    final trimmedQuery = query.trim();
+    if (trimmedQuery.isEmpty) return const [];
+    final res = await _dio.get(
+      '/books/search',
+      queryParameters: {'q': trimmedQuery, 'size': 10},
+    );
+    return _parseBooks(res.data);
   }
 
   @override

@@ -50,12 +50,12 @@ class AdminDashboardPage extends ConsumerWidget {
               : today.fold<double>(0, (s, o) => s + o.total);
           int count(OrderStatus s) => list.where((o) => o.status == s).length;
           final processingCount =
-              stats != null && stats['processingOrders'] != null
-                  ? (stats['processingOrders'] as num).toInt()
+              stats != null && stats['ordersByStatus'] != null
+                  ? (stats['ordersByStatus']['PROCESSING'] as num).toInt()
                   : count(OrderStatus.processing);
           final newOrderCount = today.isEmpty ? processingCount : today.length;
-          final shippingCount = stats != null && stats['shippedOrders'] != null
-              ? (stats['shippedOrders'] as num).toInt()
+          final shippingCount = stats != null && stats['ordersByStatus'] != null
+              ? (stats['ordersByStatus']['SHIPPED'] as num).toInt()
               : count(OrderStatus.shipping);
           final bookCount = stats != null && stats['bookCount'] != null
               ? (stats['bookCount'] as num).toInt()

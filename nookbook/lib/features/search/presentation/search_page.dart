@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,7 +14,6 @@ import 'package:nookbook/core/widgets/error_view.dart';
 import 'package:nookbook/core/widgets/pill_chip.dart';
 import 'package:nookbook/features/books/application/book_providers.dart';
 import 'package:nookbook/features/books/domain/book.dart';
-import 'package:nookbook/features/books/presentation/widgets/book_grid.dart';
 import 'package:nookbook/features/books/presentation/widgets/book_cover.dart';
 
 enum _Scope { all, title, author }
@@ -27,19 +28,35 @@ class SearchPage extends ConsumerStatefulWidget {
 
 class _SearchPageState extends ConsumerState<SearchPage> {
   final _controller = TextEditingController();
+  Timer? _debounce;
   String _query = '';
   _Scope _scope = _Scope.all;
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
   void _run(String q) {
+    _debounce?.cancel();
+    final trimmedQuery = q.trim();
     _controller.text = q;
     _controller.selection = TextSelection.collapsed(offset: q.length);
-    setState(() => _query = q.trim());
+    setState(() => _query = trimmedQuery);
+  }
+
+  void _onChanged(String q) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) _run(q);
+    });
+  }
+
+  void _clear() {
+    _debounce?.cancel();
+    setState(() => _query = '');
   }
 
   List<Book> _scoped(List<Book> list) {
@@ -74,8 +91,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             AppSearchBar(
               controller: _controller,
               autofocus: true,
-              onSubmitted: (v) => setState(() => _query = v.trim()),
-              onClear: () => setState(() => _query = ''),
+              onChanged: _onChanged,
+              onSubmitted: _run,
+              onClear: _clear,
             ),
             const SizedBox(height: 12),
             Expanded(
@@ -87,7 +105,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           const Center(child: CircularProgressIndicator()),
                       error: (e, _) => ErrorView(
                         message: errorMessage(e),
-                        onRetry: () => ref.invalidate(booksProvider),
+                        onRetry: () =>
+                            ref.invalidate(searchResultsProvider(_query)),
                       ),
                       data: (raw) {
                         final list = _scoped(raw);
@@ -99,7 +118,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         }
                         final external = externalAsync.valueOrNull ?? const <Book>[];
                         return (list.isEmpty && external.isEmpty)
-                            ? _NoResults(onSuggestion: _run)
+                            ? const _NoResults()
                             : _Results(
                                 query: _query,
                                 list: list,
@@ -135,10 +154,6 @@ class _Results extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final all = ref.watch(booksProvider).valueOrNull ?? const <Book>[];
-    final ids = list.map((b) => b.id).toSet();
-    final suggestions = all.where((b) => !ids.contains(b.id)).take(2).toList();
-
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
@@ -181,32 +196,17 @@ class _Results extends ConsumerWidget {
             const SizedBox(height: 12),
           ],
         ],
-        if (suggestions.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text('Bạn có thể thích', style: theme.textTheme.headlineSmall),
-          const SizedBox(height: 12),
-          BookGrid(books: suggestions),
-          const SizedBox(height: 12),
-          Text(
-            'Thử tìm theo tên tác giả hoặc thể loại để khám phá thêm.',
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: AppColors.textSecondary),
-          ),
-        ],
       ],
     );
   }
 }
 
 class _NoResults extends ConsumerWidget {
-  const _NoResults({required this.onSuggestion});
-
-  final ValueChanged<String> onSuggestion;
+  const _NoResults();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final categories = ref.watch(categoriesProvider).valueOrNull ?? const [];
-    final books = ref.watch(booksProvider).valueOrNull ?? const <Book>[];
     return ListView(
       children: [
         EmptyState(
@@ -217,7 +217,7 @@ class _NoResults extends ConsumerWidget {
           buttonLabel: 'Khám phá tủ sách',
           onButtonPressed: () => context.go(AppRoutes.categoryBooks),
         ),
-        if (categories.isNotEmpty || books.isNotEmpty) ...[
+        if (categories.isNotEmpty) ...[
           const Text('Gợi ý dành cho bạn',
               style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
           const SizedBox(height: 8),
@@ -235,8 +235,6 @@ class _NoResults extends ConsumerWidget {
                     ).toString(),
                   ),
                 ),
-              for (final b in books.take(1))
-                PillChip(label: b.title, onTap: () => onSuggestion(b.title)),
             ],
           ),
         ],
