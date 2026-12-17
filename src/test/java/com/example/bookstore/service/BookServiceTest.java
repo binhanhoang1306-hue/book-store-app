@@ -1,5 +1,6 @@
 package com.example.bookstore.service;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -226,12 +227,13 @@ class BookServiceTest {
         server.expect(requestTo(startsWith("https://www.googleapis.com/books/v1/volumes")))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(queryParam("startIndex", "0"))
-                .andExpect(queryParam("q", "subject:fiction"))
+                .andExpect(requestTo(containsString("inauthor:%22")))
                 .andExpect(queryParam("langRestrict", "vi"))
                 .andRespond(withSuccess(responseWithRepeatedIsbn(), MediaType.APPLICATION_JSON));
         server.expect(requestTo(startsWith("https://www.googleapis.com/books/v1/volumes")))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(queryParam("startIndex", "40"))
+                .andExpect(requestTo(containsString("inauthor:%22")))
                 .andExpect(queryParam("langRestrict", "vi"))
                 .andRespond(withSuccess(
                         responseWithItems(List.of(externalItem("Next page", "9780000000002"))),
@@ -270,7 +272,7 @@ class BookServiceTest {
         Book existingBook = new Book();
         existingBook.setId(12L);
         existingBook.setTitle("Existing");
-        existingBook.setAuthor("Author");
+        existingBook.setAuthor("Nguyễn Nhật Ánh");
         existingBook.setIsbn("9780000000001");
         existingBook.setPrice(BigDecimal.TEN);
         existingBook.setCategories(new HashSet<>(Set.of(otherCategory)));
@@ -292,6 +294,7 @@ class BookServiceTest {
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo(startsWith("https://www.googleapis.com/books/v1/volumes")))
                 .andExpect(queryParam("startIndex", "0"))
+                .andExpect(requestTo(containsString("inauthor:%22")))
                 .andExpect(queryParam("langRestrict", "vi"))
                 .andRespond(withSuccess(
                         responseWithItems(List.of(
@@ -328,7 +331,7 @@ class BookServiceTest {
         Book existingBook = new Book();
         existingBook.setId(12L);
         existingBook.setTitle("Existing");
-        existingBook.setAuthor("Author");
+        existingBook.setAuthor("Nguyễn Nhật Ánh");
         existingBook.setIsbn("9780000000001");
         existingBook.setPrice(BigDecimal.TEN);
         existingBook.setCategories(new HashSet<>(Set.of(existingCategory)));
@@ -351,6 +354,7 @@ class BookServiceTest {
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo(startsWith("https://www.googleapis.com/books/v1/volumes")))
                 .andExpect(queryParam("startIndex", "0"))
+                .andExpect(requestTo(containsString("inauthor:%22")))
                 .andExpect(queryParam("langRestrict", "vi"))
                 .andRespond(withSuccess(
                         responseWithItems(List.of(
@@ -358,7 +362,6 @@ class BookServiceTest {
                                 externalItem("New book", "9780000000002"))),
                         MediaType.APPLICATION_JSON
                 ));
-
         BookServiceImpl service = new BookServiceImpl(
                 bookRepository,
                 bookMapper,
@@ -375,6 +378,58 @@ class BookServiceTest {
         assertEquals(2, result.totalCount());
         assertTrue(existingBook.getCategories().contains(existingCategory));
         verify(bookRepository, times(1)).save(existingBook);
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("Reject books whose first listed author is not Vietnamese whitelist")
+    void importExternalForCategory_RejectsUnlistedAuthor() {
+        Category category = new Category();
+        category.setId(ID);
+        category.setName("Văn học");
+        when(categoryRepository.findById(ID)).thenReturn(Optional.of(category));
+        when(bookRepository.countByCategoriesId(ID)).thenReturn(199L);
+        when(bookRepository.findByIsbn("9780000000001")).thenReturn(Optional.empty());
+
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(startsWith("https://www.googleapis.com/books/v1/volumes")))
+                .andExpect(requestTo(containsString("inauthor:%22")))
+                .andRespond(withSuccess(
+                        responseWithItems(List.of(
+                                externalItem("Foreign book", "9780000000001",
+                                        "J. K. Rowling", "vi"),
+                                externalItem("English edition", "9780000000003",
+                                        "Nguyễn Nhật Ánh", "en")
+                        )),
+                        MediaType.APPLICATION_JSON
+                ));
+        server.expect(requestTo(startsWith("https://www.googleapis.com/books/v1/volumes")))
+                .andExpect(requestTo(containsString("inauthor:%22")))
+                .andRespond(withSuccess(
+                        responseWithItems(List.of(externalItem(
+                                "Vietnamese book", "9780000000002",
+                                "Nguyễn Ngọc Tư", "vi"))),
+                        MediaType.APPLICATION_JSON
+                ));
+
+        BookServiceImpl service = new BookServiceImpl(
+                bookRepository,
+                bookMapper,
+                bookSpecificationBuilder,
+                categoryRepository,
+                new ObjectMapper(),
+                builder
+        );
+        ReflectionTestUtils.setField(service, "googleBooksApiKey", "test-key");
+
+        CategoryImportSummaryDto result = service.importExternalForCategory(ID, 200);
+
+        assertEquals(1, result.addedCount());
+        assertEquals(200, result.totalCount());
+        ArgumentCaptor<Book> savedBook = ArgumentCaptor.forClass(Book.class);
+        verify(bookRepository).save(savedBook.capture());
+        assertEquals("Nguyễn Ngọc Tư", savedBook.getValue().getAuthor());
         server.verify();
     }
 
@@ -469,8 +524,18 @@ class BookServiceTest {
     }
 
     private String externalItem(String title, String isbn) {
+        return externalItem(title, isbn, "Nhat Anh Nguyen");
+    }
+
+    private String externalItem(String title, String isbn, String author) {
+        return externalItem(title, isbn, author, "vi");
+    }
+
+    private String externalItem(String title, String isbn, String author, String language) {
         return "{\"volumeInfo\":{\"title\":\"" + title
-                + "\",\"industryIdentifiers\":[{\"type\":\"ISBN_13\","
+                + "\",\"authors\":[\"" + author + "\"],"
+                + "\"language\":\"" + language + "\","
+                + "\"industryIdentifiers\":[{\"type\":\"ISBN_13\","
                 + "\"identifier\":\"" + isbn + "\"}]}}";
     }
 }

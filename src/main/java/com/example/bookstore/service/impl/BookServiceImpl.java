@@ -21,6 +21,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -187,6 +188,10 @@ public class BookServiceImpl implements BookService {
             List<BookDto> result = new ArrayList<>();
             for (JsonNode item : items) {
                 JsonNode volume = item.path("volumeInfo");
+                if (language != null
+                        && !language.equalsIgnoreCase(volume.path("language").asText(""))) {
+                    continue;
+                }
                 String title = truncate(volume.path("title").asText(""), 255);
                 if (title.isBlank()) {
                     continue;
@@ -251,70 +256,71 @@ public class BookServiceImpl implements BookService {
 
         long totalCount = bookRepository.countByCategoriesId(categoryId);
         int addedCount = 0;
-        int startIndex = 0;
-        int consecutiveEmptyPages = 0;
+        int pagesFetched = 0;
         Set<String> seenIsbns = new HashSet<>();
-        String query = googleBooksQueryForCategory(category);
+        String subjectQuery = googleBooksQueryForCategory(category);
 
-        for (int page = 0;
-                totalCount < targetCount && page < MAX_IMPORT_PAGES;
-                page++) {
-            List<BookDto> candidates = searchExternal(
-                    query, GOOGLE_BOOKS_PAGE_SIZE, startIndex, "vi");
-            if (candidates.isEmpty()) {
-                consecutiveEmptyPages++;
-                if (consecutiveEmptyPages >= 3) {
+        for (String vietnameseAuthor : vietnameseAuthorsForCategory(categoryId)) {
+            for (int startIndex = 0;
+                    totalCount < targetCount && pagesFetched < MAX_IMPORT_PAGES;
+                    startIndex += GOOGLE_BOOKS_PAGE_SIZE) {
+                String query = subjectQuery + " inauthor:\"" + vietnameseAuthor + "\"";
+                List<BookDto> candidates = searchExternal(
+                        query, GOOGLE_BOOKS_PAGE_SIZE, startIndex, "vi");
+                pagesFetched++;
+                if (candidates.isEmpty()) {
                     break;
                 }
-                startIndex += GOOGLE_BOOKS_PAGE_SIZE;
-                continue;
-            }
-            consecutiveEmptyPages = 0;
-
-            for (BookDto candidate : candidates) {
-                if (totalCount >= targetCount) {
-                    break;
-                }
-                String isbn = candidate.getIsbn() == null
-                        ? ""
-                        : candidate.getIsbn().replace("-", "").trim();
-                if (isbn.isBlank() || !seenIsbns.add(isbn)) {
-                    continue;
-                }
-
-                Optional<Book> existing = bookRepository.findByIsbn(isbn);
-                if (existing.isPresent()) {
-                    Book book = existing.get();
-                    boolean alreadyInCategory = book.getCategories().stream()
-                            .anyMatch(existingCategory ->
-                                    categoryId.equals(existingCategory.getId()));
-                    if (alreadyInCategory) {
+                for (BookDto candidate : candidates) {
+                    if (totalCount >= targetCount) {
+                        break;
+                    }
+                    if (!isVietnameseAuthor(candidate.getAuthor(), vietnameseAuthor)) {
                         continue;
                     }
-                    book.getCategories().add(category);
+
+                    String isbn = candidate.getIsbn() == null
+                            ? ""
+                            : candidate.getIsbn().replace("-", "").trim();
+                    if (isbn.isBlank() || !seenIsbns.add(isbn)) {
+                        continue;
+                    }
+
+                    Optional<Book> existing = bookRepository.findByIsbn(isbn);
+                    if (existing.isPresent()) {
+                        Book book = existing.get();
+                        boolean alreadyInCategory = book.getCategories().stream()
+                                .anyMatch(existingCategory ->
+                                        categoryId.equals(existingCategory.getId()));
+                        if (alreadyInCategory) {
+                            continue;
+                        }
+                        book.getCategories().add(category);
+                        bookRepository.save(book);
+                        totalCount++;
+                        addedCount++;
+                        continue;
+                    }
+
+                    Book book = new Book();
+                    book.setTitle(truncate(candidate.getTitle(), 255));
+                    book.setAuthor(truncate(candidate.getAuthor(), 255));
+                    book.setIsbn(isbn);
+                    book.setPrice(candidate.getPrice() == null
+                            ? BigDecimal.ZERO
+                            : candidate.getPrice());
+                    book.setDescription(truncate(candidate.getDescription(), 255));
+                    book.setCoverImage(candidate.getCoverImage());
+                    book.setStock(20);
+                    book.setCategories(new HashSet<>(Set.of(category)));
                     bookRepository.save(book);
                     totalCount++;
                     addedCount++;
-                    continue;
                 }
-
-                Book book = new Book();
-                book.setTitle(truncate(candidate.getTitle(), 255));
-                book.setAuthor(truncate(candidate.getAuthor(), 255));
-                book.setIsbn(isbn);
-                book.setPrice(candidate.getPrice() == null
-                        ? BigDecimal.ZERO
-                        : candidate.getPrice());
-                book.setDescription(truncate(candidate.getDescription(), 255));
-                book.setCoverImage(candidate.getCoverImage());
-                book.setStock(20);
-                book.setCategories(new HashSet<>(Set.of(category)));
-                bookRepository.save(book);
-                totalCount++;
-                addedCount++;
+                if (candidates.size() < GOOGLE_BOOKS_PAGE_SIZE) {
+                    break;
+                }
             }
-
-            startIndex += GOOGLE_BOOKS_PAGE_SIZE;
         }
 
         return new CategoryImportSummaryDto(
@@ -323,6 +329,64 @@ public class BookServiceImpl implements BookService {
                 addedCount,
                 totalCount
         );
+    }
+
+    private List<String> vietnameseAuthorsForCategory(Long categoryId) {
+        return switch (categoryId.intValue()) {
+            case 1 -> List.of(
+                    "Nguyễn Nhật Ánh", "Nguyễn Ngọc Tư", "Nam Cao", "Tô Hoài",
+                    "Bảo Ninh", "Nguyễn Huy Thiệp", "Vũ Trọng Phụng",
+                    "Dương Thu Hương", "Nguyễn Phan Quế Mai"
+            );
+            case 2 -> List.of(
+                    "Nguyễn Hiến Lê", "Nguyễn Duy Cần", "Thích Nhất Hạnh",
+                    "Nguyễn Phi Vân", "Phạm Lữ Ân", "Đặng Hoàng Giang"
+            );
+            case 3 -> List.of(
+                    "Nguyễn Phi Vân", "Lý Quí Trung", "Nguyễn Trần Bạt",
+                    "Trần Đình Thiên", "Phạm Chi Lan", "Nguyễn Mạnh Hùng"
+            );
+            case 4 -> List.of(
+                    "Nguyễn Nhật Ánh", "Tô Hoài", "Võ Quảng", "Đoàn Giỏi",
+                    "Trần Đức Tiến", "Trần Hoài Dương", "Nguyễn Huy Tưởng"
+            );
+            case 5 -> List.of(
+                    "Trần Trọng Kim", "Phan Bội Châu", "Dương Trung Quốc",
+                    "Nguyễn Khắc Thuần", "Lê Văn Lan", "Nguyễn Hiến Lê"
+            );
+            case 6 -> List.of(
+                    "Nguyễn Quân", "Bùi Xuân Phái", "Trịnh Công Sơn",
+                    "Phan Cẩm Thượng", "Nguyễn Đình Đăng"
+            );
+            case 7 -> List.of(
+                    "Nguyễn Lân Dũng", "Hoàng Tụy", "Nguyễn Văn Hiệu",
+                    "Trần Nam Dũng", "Nguyễn Văn Tuệ", "Bùi Văn Ga"
+            );
+            case 8 -> List.of(
+                    "Thích Nhất Hạnh", "Nguyễn Duy Cần", "Nguyễn Khắc Viện",
+                    "Đặng Hoàng Giang", "Nguyễn Hiến Lê", "Lê Minh Quốc"
+            );
+            default -> List.of();
+        };
+    }
+
+    private boolean isVietnameseAuthor(String actualAuthor, String expectedAuthor) {
+        return normalizeAuthorName(actualAuthor).equals(normalizeAuthorName(expectedAuthor));
+    }
+
+    private String normalizeAuthorName(String author) {
+        String normalized = Normalizer.normalize(
+                        author == null ? "" : author,
+                        Normalizer.Form.NFD
+                )
+                .replaceAll("\\p{M}+", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'D')
+                .replaceAll("[^a-zA-Z0-9]", " ")
+                .toLowerCase(Locale.ROOT);
+        String[] nameParts = normalized.trim().split("\\s+");
+        Arrays.sort(nameParts);
+        return String.join(" ", nameParts);
     }
 
     private String googleBooksQueryForCategory(Category category) {

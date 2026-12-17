@@ -22,18 +22,23 @@ class BookCover extends StatelessWidget {
       image = Image.asset(
         url,
         fit: BoxFit.contain,
+        width: double.infinity,
+        height: double.infinity,
         errorBuilder: (_, __, ___) => placeholder,
       );
     } else {
       final resolvedUrl = url.startsWith('/api/')
           ? AppConfig.baseUrl.substring(
-              0,
-              AppConfig.baseUrl.length - '/api'.length,
-            ) + url
+                0,
+                AppConfig.baseUrl.length - '/api'.length,
+              ) +
+              url
           : url;
       image = Image.network(
         resolvedUrl,
         fit: BoxFit.contain,
+        width: double.infinity,
+        height: double.infinity,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (wasSynchronouslyLoaded || frame != null) return child;
           return const Center(
@@ -43,7 +48,17 @@ class BookCover extends StatelessWidget {
         errorBuilder: (_, __, ___) => placeholder,
       );
     }
-    return SizedBox(height: height, child: image);
+    return SizedBox(
+      width: height * 2 / 3,
+      height: height,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: ColoredBox(
+          color: Colors.white,
+          child: image,
+        ),
+      ),
+    );
   }
 }
 
@@ -55,7 +70,7 @@ class _CoverPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AspectRatio(
-      aspectRatio: 0.68,
+      aspectRatio: 2 / 3,
       child: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(

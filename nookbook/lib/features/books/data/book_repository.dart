@@ -307,7 +307,10 @@ class ApiBookRepository implements BookRepository {
     final res = await _dio.post(
       '/books/external/import-category/$categoryId',
       queryParameters: {'targetCount': targetCount},
-      options: Options(receiveTimeout: const Duration(minutes: 2)),
+      options: Options(
+        connectTimeout: const Duration(minutes: 2),
+        receiveTimeout: const Duration(minutes: 2),
+      ),
     );
     return CategoryImportResult.fromJson(res.data as Map<String, dynamic>);
   }

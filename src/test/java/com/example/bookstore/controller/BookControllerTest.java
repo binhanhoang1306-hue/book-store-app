@@ -180,6 +180,30 @@ class BookControllerTest {
     }
 
     @Test
+    @DisplayName("Generate a downloadable PNG cover for a book without a source image")
+    @WithMockUser(username = "user", authorities = {"USER"})
+    void generatedCover_ReturnsPngImage() throws Exception {
+        MvcResult result = mockMvc.perform(get("/books/covers/generated/{id}", 1L))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        assertEquals(MediaType.IMAGE_PNG_VALUE, result.getResponse().getContentType());
+        byte[] image = result.getResponse().getContentAsByteArray();
+        assertEquals((byte) 0x89, image[0]);
+        assertEquals('P', image[1]);
+        assertEquals('N', image[2]);
+        assertEquals('G', image[3]);
+    }
+
+    @Test
+    @DisplayName("Reject cover proxy URLs outside the supported image hosts")
+    void proxyCover_RejectsUntrustedHost() throws Exception {
+        mockMvc.perform(get("/books/covers/proxy")
+                        .param("url", "https://books.google.com.example.org/cover.jpg"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("Search book by params")
     @WithMockUser(username = "user", authorities = {"USER"})
     void searchBookByParams_ShouldReturnBooks() throws Exception {
