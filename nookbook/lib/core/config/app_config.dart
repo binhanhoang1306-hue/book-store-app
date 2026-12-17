@@ -22,7 +22,7 @@ class AppConfig {
   /// Địa chỉ backend Spring Boot (có tiền tố /api như trong README của repo).
   static String get baseUrl {
     if (_overrideBaseUrl.isNotEmpty) return _overrideBaseUrl;
-    return 'https://book-store-app-saws.onrender.com/api';
+    throw Exception('Vui lòng truyền --dart-define=API_BASE_URL=<URL API của bạn>');
   }
 
   // ---- Chỉ hiển thị trên giao diện (backend hiện chưa lưu các giá trị này) ----

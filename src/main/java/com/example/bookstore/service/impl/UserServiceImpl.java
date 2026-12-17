@@ -40,6 +40,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -194,11 +195,20 @@ public class UserServiceImpl implements UserService {
         passwordResetTokenRepository.save(resetToken);
 
         mailSender.ifPresent(sender -> {
+            if (sender instanceof JavaMailSenderImpl impl
+                    && (impl.getHost() == null || impl.getHost().isBlank())) {
+                log.warn("Bỏ qua gửi email đặt lại mật khẩu vì chưa cấu hình SPRING_MAIL_HOST");
+                return;
+            }
             try {
                 SimpleMailMessage message = new SimpleMailMessage();
                 if (mailFrom != null && !mailFrom.isBlank()) {
-                    message.setFrom(mailFrom);
-                }
+                message.setFrom(mailFrom.trim());
+            } else if (sender instanceof JavaMailSenderImpl impl
+                    && impl.getUsername() != null
+                    && !impl.getUsername().isBlank()) {
+                message.setFrom(impl.getUsername().trim());
+            }
                 message.setTo(user.getEmail());
                 message.setSubject("NookBook - Đặt lại mật khẩu");
                 message.setText("Xin chào,\n\nMã xác nhận đặt lại mật khẩu của bạn là: "

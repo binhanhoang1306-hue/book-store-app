@@ -65,15 +65,14 @@ public class OrderServiceImpl implements OrderService {
         }
 
         for (CartItem item : shoppingCart.getCartItems()) {
-            Book book = item.getBook();
-            if (book.getStock() < item.getQuantity()) {
+            int rowsAffected = bookRepository.updateStock(item.getBook().getId(), 
+                    item.getQuantity());
+            if (rowsAffected == 0) {
                 throw new IllegalArgumentException(
-                        "Sách '" + book.getTitle() + "' không đủ số lượng tồn kho (còn lại: "
-                                + book.getStock() + " cuốn)"
+                        "Sách '" + item.getBook().getTitle() 
+                                + "' không đủ số lượng tồn kho hoặc đã có thay đổi."
                 );
             }
-            book.setStock(book.getStock() - item.getQuantity());
-            bookRepository.save(book);
         }
 
         Order order = orderMapper.initOrder(shoppingCart, requestDto);
@@ -283,6 +282,13 @@ public class OrderServiceImpl implements OrderService {
             Long orderId,
             Pageable pageable
     ) {
+        Order order = orderRepository.findById(orderId).orElseThrow(
+                () -> new EntityNotFoundException("Không tìm thấy đơn hàng #" + orderId)
+        );
+        if (!order.getUser().getId().equals(userId)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Bạn không có quyền xem đơn hàng này");
+        }
         List<OrderItem> orderItems = orderItemRepository
                 .findAllOrderItemsByOrderIdAndUserId(userId, orderId, pageable);
         return orderItemMapper.toDto(orderItems);
@@ -290,6 +296,13 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public OrderItemDto getSpecificOrderItem(Long userId, Long orderId, Long id) {
+        Order order = orderRepository.findById(orderId).orElseThrow(
+                () -> new EntityNotFoundException("Không tìm thấy đơn hàng #" + orderId)
+        );
+        if (!order.getUser().getId().equals(userId)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Bạn không có quyền xem đơn hàng này");
+        }
         OrderItem orderItem = orderItemRepository
                 .findOrderItemByOrderIdAndUserIdAndAndOrderItemId(userId, orderId, id);
         return orderItemMapper.toDto(orderItem);

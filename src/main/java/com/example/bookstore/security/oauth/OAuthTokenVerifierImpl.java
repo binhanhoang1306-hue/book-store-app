@@ -11,8 +11,12 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.googleapis.auth.oauth2.GoogleTokenResponse;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
-import java.util.Collections;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -22,6 +26,9 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class OAuthTokenVerifierImpl implements OAuthTokenVerifier {
     @Value("${oauth.google.client-id:mock-google-client-id}")
     private String googleClientId;
+
+    @Value("${oauth.google.client-ids:}")
+    private String googleClientIds;
 
     @Value("${oauth.google.client-secret:}")
     private String googleClientSecret;
@@ -51,10 +58,14 @@ public class OAuthTokenVerifierImpl implements OAuthTokenVerifier {
 
     @Override
     public OAuthUserInfo verifyGoogleAuthorizationCode(String code) {
-        if (googleClientId.startsWith("mock") && code.startsWith("mock-")) {
+        List<String> audiences = resolveGoogleAudiences();
+        String primaryClientId = audiences.isEmpty() ? "" : audiences.get(0);
+        if (isMockGoogleConfig(primaryClientId) && code.startsWith("mock-")) {
             return verifyGoogle(code);
         }
-        if (googleClientId.startsWith("mock") || googleClientSecret.isBlank()) {
+        if (isMockGoogleConfig(primaryClientId)
+                || googleClientSecret == null
+                || googleClientSecret.isBlank()) {
             throw new IllegalStateException(
                     "Google OAuth client ID and client secret must be configured"
             );
@@ -65,7 +76,7 @@ public class OAuthTokenVerifierImpl implements OAuthTokenVerifier {
                     new NetHttpTransport(),
                     GsonFactory.getDefaultInstance(),
                     "https://oauth2.googleapis.com/token",
-                    googleClientId,
+                    primaryClientId,
                     googleClientSecret,
                     code,
                     "postmessage"
@@ -86,15 +97,20 @@ public class OAuthTokenVerifierImpl implements OAuthTokenVerifier {
     }
 
     private OAuthUserInfo verifyGoogle(String token) {
-        if (token.startsWith("mock-") || googleClientId.startsWith("mock")) {
+        List<String> audiences = resolveGoogleAudiences();
+        String primaryClientId = audiences.isEmpty() ? "" : audiences.get(0);
+        if (token.startsWith("mock-") && isMockGoogleConfig(primaryClientId)) {
             String email = token.contains("@") ? token : "user_" + token + "@gmail.com";
             return new OAuthUserInfo("google_" + token.hashCode(), email,
                     "Google User", "Google", "User");
         }
+        if (isMockGoogleConfig(primaryClientId)) {
+            throw new IllegalStateException("Google OAuth client ID must be configured");
+        }
         try {
             GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
                     new NetHttpTransport(), GsonFactory.getDefaultInstance())
-                    .setAudience(Collections.singletonList(googleClientId))
+                    .setAudience(audiences)
                     .build();
 
             GoogleIdToken idToken = verifier.verify(token);
@@ -205,5 +221,26 @@ public class OAuthTokenVerifierImpl implements OAuthTokenVerifier {
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("Invalid JSON response from Facebook", e);
         }
+    }
+
+    private List<String> resolveGoogleAudiences() {
+        Set<String> audiences = new LinkedHashSet<>();
+        addCommaSeparated(audiences, googleClientId);
+        addCommaSeparated(audiences, googleClientIds);
+        return new ArrayList<>(audiences);
+    }
+
+    private void addCommaSeparated(Set<String> target, String raw) {
+        if (raw == null || raw.isBlank()) {
+            return;
+        }
+        Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .forEach(target::add);
+    }
+
+    private boolean isMockGoogleConfig(String primaryClientId) {
+        return primaryClientId.isBlank() || primaryClientId.startsWith("mock");
     }
 }

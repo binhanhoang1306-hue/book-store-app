@@ -17,13 +17,11 @@ public class BookSpecificationBuilder implements SpecificationBuilder<Book> {
     public Specification<Book> build(BookSearchParametersDto searchParameters) {
         Specification<Book> spec = Specification.where(null);
         if (searchParameters.q() != null && !searchParameters.q().isBlank()) {
-            String keyword = "%" + searchParameters.q().trim().toLowerCase() + "%";
-            Specification<Book> querySpec = (root, query, cb) -> cb.or(
-                    cb.like(cb.lower(root.get("title")), keyword),
-                    cb.like(cb.lower(root.get("author")), keyword),
-                    cb.like(cb.lower(root.get("isbn")), keyword)
-            );
-            spec = spec.and(querySpec);
+            String pattern = "%" + searchParameters.q().trim().toLowerCase() + "%";
+            spec = spec.and((root, queryRoot, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("title")), pattern),
+                    cb.like(cb.lower(root.get("author")), pattern)
+            ));
         }
         if (searchParameters.categoryId() != null) {
             Specification<Book> catSpec = (root, query, cb) -> cb.equal(

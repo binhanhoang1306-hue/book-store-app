@@ -345,6 +345,17 @@ public class BookController {
         return bookService.search(searchParameters, pageable);
     }
 
+    @Operation(summary = "Autocomplete books", description = "Quick search for suggestions")
+    @GetMapping("/autocomplete")
+    public List<BookDto> autocomplete(@RequestParam String q) {
+        if (q == null || q.trim().length() < 2) {
+            return List.of();
+        }
+        return bookService.search(new BookSearchParametersDto(
+                q, null, null, null, null, null), 
+                Pageable.unpaged()).content();
+    }
+
     @Operation(summary = "Update book by id",
             description = "Update existing book by id")
     @PreAuthorize("hasAuthority('ADMIN')")

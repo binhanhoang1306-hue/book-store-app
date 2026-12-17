@@ -47,8 +47,14 @@ class PrimaryButton extends StatelessWidget {
                   Icon(icon, size: 18),
                   const SizedBox(width: 8),
                 ],
-                Text(label, style: AppTextStyles.button()),
-              ],
+                Flexible(
+                  child: Text(
+                    label,
+                    style: AppTextStyles.button(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),              ],
             ),
     );
   }
