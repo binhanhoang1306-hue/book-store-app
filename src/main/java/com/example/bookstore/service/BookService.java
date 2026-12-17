@@ -4,6 +4,7 @@ import com.example.bookstore.dto.book.BookDto;
 import com.example.bookstore.dto.book.BookDtoWithoutCategoryIds;
 import com.example.bookstore.dto.book.BookRequestDto;
 import com.example.bookstore.dto.book.BookSearchParametersDto;
+import com.example.bookstore.dto.book.CategoryImportSummaryDto;
 import com.example.bookstore.dto.common.PageDto;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
@@ -28,6 +29,8 @@ public interface BookService {
     BookDto importExternalOne(String isbn);
 
     List<BookDto> importExternal(String query, int limit, Long categoryId);
+
+    CategoryImportSummaryDto importExternalForCategory(Long categoryId, int targetCount);
 
     BookDto updateBookById(Long id, BookRequestDto requestDto);
 

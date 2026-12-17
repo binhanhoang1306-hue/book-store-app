@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -206,7 +207,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Nhập email của bạn để nhận mã liên kết đặt lại mật khẩu.',
+                  'Nhập email của bạn để nhận mã đặt lại mật khẩu.',
                   style:
                       TextStyle(color: AppColors.textSecondary, fontSize: 13),
                 ),
@@ -242,10 +243,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content: Text(
-                                  'Đã gửi liên kết đặt lại mật khẩu đến email của bạn!'),
+                                AppConfig.useMock
+                                    ? 'Bản thử nghiệm dùng mã xác nhận 123456.'
+                                    : 'Đã gửi mã xác nhận 6 số đến email của bạn.',
+                              ),
                             ),
                           );
-                          _showResetPasswordDialog();
+                          _showResetPasswordDialog(
+                            email: emailCtrl.text.trim(),
+                          );
                         }
                       } catch (e) {
                         if (ctx.mounted) {
@@ -272,11 +278,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
-  Future<void> _showResetPasswordDialog() async {
+  Future<void> _showResetPasswordDialog({required String email}) async {
     final tokenCtrl = TextEditingController();
     final newPassCtrl = TextEditingController();
+    final repeatPassCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
     var resetting = false;
+    var codeVerified = false;
+    var obscureNewPassword = true;
+    var obscureRepeatPassword = true;
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -290,29 +300,79 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Nhập mã token từ email và mật khẩu mới.',
+                    'Nhập mã 6 số trong email để tiếp tục.',
                     style:
                         TextStyle(color: AppColors.textSecondary, fontSize: 13),
                   ),
                   const SizedBox(height: 14),
                   TextFormField(
                     controller: tokenCtrl,
-                    decoration:
-                        const InputDecoration(hintText: 'Mã xác nhận (token)'),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Nhập mã token'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: newPassCtrl,
-                    obscureText: true,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                    ],
+                    readOnly: codeVerified,
                     decoration: const InputDecoration(
-                        hintText: 'Mật khẩu mới (ít nhất 6 ký tự)'),
-                    validator: (v) => (v == null || v.length < 6)
-                        ? 'Tối thiểu 6 ký tự'
-                        : null,
+                      hintText: 'Mã xác nhận gồm 6 số',
+                      counterText: '',
+                    ),
+                    validator: (v) =>
+                        v == null || !RegExp(r'^\d{6}$').hasMatch(v.trim())
+                            ? 'Mã xác nhận phải gồm đúng 6 số'
+                            : null,
                   ),
+                  if (codeVerified) ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: newPassCtrl,
+                      obscureText: obscureNewPassword,
+                      decoration: InputDecoration(
+                        hintText: 'Mật khẩu mới (ít nhất 6 ký tự)',
+                        suffixIcon: IconButton(
+                          tooltip: obscureNewPassword
+                              ? 'Hiện mật khẩu'
+                              : 'Ẩn mật khẩu',
+                          icon: Icon(
+                            obscureNewPassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                          ),
+                          onPressed: () => setDialogState(
+                            () => obscureNewPassword = !obscureNewPassword,
+                          ),
+                        ),
+                      ),
+                      validator: (v) => (v == null || v.length < 6)
+                          ? 'Tối thiểu 6 ký tự'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: repeatPassCtrl,
+                      obscureText: obscureRepeatPassword,
+                      decoration: InputDecoration(
+                        hintText: 'Nhập lại mật khẩu mới',
+                        suffixIcon: IconButton(
+                          tooltip: obscureRepeatPassword
+                              ? 'Hiện mật khẩu'
+                              : 'Ẩn mật khẩu',
+                          icon: Icon(
+                            obscureRepeatPassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                          ),
+                          onPressed: () => setDialogState(
+                            () =>
+                                obscureRepeatPassword = !obscureRepeatPassword,
+                          ),
+                        ),
+                      ),
+                      validator: (v) => v != newPassCtrl.text
+                          ? 'Mật khẩu xác nhận không khớp'
+                          : null,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -329,18 +389,30 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       if (!formKey.currentState!.validate()) return;
                       setDialogState(() => resetting = true);
                       try {
-                        await ref.read(authRepositoryProvider).resetPassword(
-                              token: tokenCtrl.text.trim(),
-                              newPassword: newPassCtrl.text,
-                            );
-                        if (ctx.mounted && mounted) {
-                          Navigator.pop(ctx);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                  'Đặt lại mật khẩu thành công! Vui lòng đăng nhập.'),
-                            ),
+                        final repository = ref.read(authRepositoryProvider);
+                        if (!codeVerified) {
+                          await repository.verifyPasswordResetCode(
+                            email: email,
+                            code: tokenCtrl.text.trim(),
                           );
+                          if (ctx.mounted) {
+                            setDialogState(() => codeVerified = true);
+                          }
+                        } else {
+                          await repository.resetPassword(
+                            token: tokenCtrl.text.trim(),
+                            newPassword: newPassCtrl.text,
+                            repeatNewPassword: repeatPassCtrl.text,
+                          );
+                          if (ctx.mounted && mounted) {
+                            Navigator.pop(ctx);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Đặt lại mật khẩu thành công! Vui lòng đăng nhập.'),
+                              ),
+                            );
+                          }
                         }
                       } catch (e) {
                         if (ctx.mounted) {
@@ -349,8 +421,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           );
                         }
                       } finally {
-                        if (ctx.mounted)
+                        if (ctx.mounted) {
                           setDialogState(() => resetting = false);
+                        }
                       }
                     },
               child: resetting
@@ -358,9 +431,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       width: 16,
                       height: 16,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
                     )
-                  : const Text('Đổi mật khẩu'),
+                  : Text(codeVerified ? 'Đổi mật khẩu' : 'Xác nhận mã'),
             ),
           ],
         ),

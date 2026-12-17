@@ -6,6 +6,8 @@ import 'package:nookbook/core/network/api_client.dart';
 import 'package:nookbook/core/utils/formatters.dart';
 import 'package:nookbook/core/utils/jwt_utils.dart';
 import 'package:nookbook/core/widgets/status_chip.dart';
+import 'package:nookbook/features/auth/application/auth_providers.dart';
+import 'package:nookbook/features/auth/data/auth_repository.dart';
 import 'package:nookbook/features/auth/presentation/login_page.dart';
 import 'package:nookbook/features/books/domain/book.dart';
 import 'package:nookbook/features/books/domain/book_filter.dart';
@@ -26,6 +28,37 @@ class FakeCartRepo implements CartRepository {
   Future<void> remove(int itemId) async {}
   @override
   Future<void> clear() async {}
+}
+
+class FakePasswordResetAuthRepository extends MockAuthRepository {
+  bool codeVerified = false;
+  bool passwordReset = false;
+
+  @override
+  Future<void> forgotPassword({required String email}) async {}
+
+  @override
+  Future<void> verifyPasswordResetCode({
+    required String email,
+    required String code,
+  }) async {
+    if (email != 'reader@example.com' || code != '123456') {
+      throw Exception('Mã xác nhận không hợp lệ');
+    }
+    codeVerified = true;
+  }
+
+  @override
+  Future<void> resetPassword({
+    required String token,
+    required String newPassword,
+    required String repeatNewPassword,
+  }) async {
+    if (!codeVerified || token != '123456') {
+      throw Exception('Mã xác nhận chưa được kiểm tra');
+    }
+    passwordReset = true;
+  }
 }
 
 void main() {
@@ -114,6 +147,84 @@ void main() {
     expect(find.byType(TextField), findsNWidgets(2)); // Email & Mật khẩu
     expect(find.text('Google'), findsOneWidget);
     expect(find.text('Facebook'), findsOneWidget);
+  });
+
+  testWidgets(
+      'password fields stay hidden until the six-digit code is verified',
+      (tester) async {
+    final repository = FakePasswordResetAuthRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(home: LoginPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Quên mật khẩu?'));
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(AlertDialog);
+    final emailField =
+        find.descendant(of: dialog, matching: find.byType(TextFormField));
+    await tester.enterText(emailField, 'reader@example.com');
+    await tester.tap(find.text('Gửi yêu cầu'));
+    await tester.pumpAndSettle();
+
+    final resetDialog = find.byType(AlertDialog);
+    var resetFields =
+        find.descendant(of: resetDialog, matching: find.byType(TextFormField));
+    expect(resetFields, findsOneWidget);
+    var resetTextFields =
+        find.descendant(of: resetDialog, matching: find.byType(TextField));
+    expect(tester.widget<TextField>(resetTextFields).maxLength, 6);
+
+    await tester.enterText(resetFields, '654321');
+    await tester.tap(find.text('Xác nhận mã'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: resetDialog,
+        matching: find.byType(TextFormField),
+      ),
+      findsOneWidget,
+    );
+
+    resetFields =
+        find.descendant(of: resetDialog, matching: find.byType(TextFormField));
+    await tester.enterText(resetFields, '123456');
+    await tester.tap(find.text('Xác nhận mã'));
+    await tester.pumpAndSettle();
+
+    resetFields =
+        find.descendant(of: resetDialog, matching: find.byType(TextFormField));
+    resetTextFields =
+        find.descendant(of: resetDialog, matching: find.byType(TextField));
+    expect(resetFields, findsNWidgets(3));
+    expect(tester.widget<TextField>(resetTextFields.at(1)).obscureText, isTrue);
+    expect(tester.widget<TextField>(resetTextFields.at(2)).obscureText, isTrue);
+
+    final visibilityButtons = find.descendant(
+      of: resetDialog,
+      matching: find.byType(IconButton),
+    );
+    expect(visibilityButtons, findsNWidgets(2));
+    await tester.tap(visibilityButtons.first);
+    await tester.pumpAndSettle();
+    expect(
+        tester.widget<TextField>(resetTextFields.at(1)).obscureText, isFalse);
+    await tester.tap(visibilityButtons.at(1));
+    await tester.pumpAndSettle();
+    expect(
+        tester.widget<TextField>(resetTextFields.at(2)).obscureText, isFalse);
+
+    await tester.enterText(resetFields.at(1), 'newpass1');
+    await tester.enterText(resetFields.at(2), 'newpass1');
+    await tester.tap(find.text('Đổi mật khẩu'));
+    await tester.pumpAndSettle();
+    expect(repository.passwordReset, isTrue);
   });
 
   testWidgets('CartPage render thành công với ProviderScope', (tester) async {

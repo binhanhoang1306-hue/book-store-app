@@ -4,6 +4,7 @@ import com.example.bookstore.dto.book.BookDto;
 import com.example.bookstore.dto.book.BookDtoWithoutCategoryIds;
 import com.example.bookstore.dto.book.BookRequestDto;
 import com.example.bookstore.dto.book.BookSearchParametersDto;
+import com.example.bookstore.dto.book.CategoryImportSummaryDto;
 import com.example.bookstore.dto.common.PageDto;
 import com.example.bookstore.exception.EntityNotFoundException;
 import com.example.bookstore.mapper.BookMapper;
@@ -18,11 +19,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -32,18 +36,36 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
-@RequiredArgsConstructor
 @Service
 public class BookServiceImpl implements BookService {
+    private static final int GOOGLE_BOOKS_PAGE_SIZE = 40;
+    private static final int MAX_IMPORT_PAGES = 25;
+
     private final BookRepository bookRepository;
     private final BookMapper bookMapper;
     private final BookSpecificationBuilder bookSpecificationBuilder;
     private final CategoryRepository categoryRepository;
     private final ObjectMapper objectMapper;
-    private final RestClient restClient = RestClient.create();
+    private final RestClient restClient;
 
     @Value("${google.books.api-key:}")
     private String googleBooksApiKey;
+
+    public BookServiceImpl(
+            BookRepository bookRepository,
+            BookMapper bookMapper,
+            BookSpecificationBuilder bookSpecificationBuilder,
+            CategoryRepository categoryRepository,
+            ObjectMapper objectMapper,
+            RestClient.Builder restClientBuilder
+    ) {
+        this.bookRepository = bookRepository;
+        this.bookMapper = bookMapper;
+        this.bookSpecificationBuilder = bookSpecificationBuilder;
+        this.categoryRepository = categoryRepository;
+        this.objectMapper = objectMapper;
+        this.restClient = restClientBuilder.build();
+    }
 
     @Override
     public BookDto save(BookRequestDto requestDto) {
@@ -126,21 +148,36 @@ public class BookServiceImpl implements BookService {
 
     @Override
     public List<BookDto> searchExternal(String query, int limit) {
+        return searchExternal(query, limit, 0, null);
+    }
+
+    private List<BookDto> searchExternal(
+            String query,
+            int limit,
+            int startIndex,
+            String language
+    ) {
         if (query == null || query.isBlank()) {
             return List.of();
         }
-        int safeLimit = Math.min(Math.max(limit, 1), 50);
+        int safeLimit = Math.min(Math.max(limit, 1), GOOGLE_BOOKS_PAGE_SIZE);
         try {
             String body = restClient.get()
-                    .uri(uriBuilder -> uriBuilder
-                            .scheme("https")
-                            .host("www.googleapis.com")
-                            .path("/books/v1/volumes")
-                            .queryParam("q", query.trim())
-                            .queryParam("printType", "books")
-                            .queryParam("maxResults", safeLimit)
-                            .queryParam("key", googleBooksApiKey)
-                            .build())
+                    .uri(uriBuilder -> {
+                        var builder = uriBuilder
+                                .scheme("https")
+                                .host("www.googleapis.com")
+                                .path("/books/v1/volumes")
+                                .queryParam("q", query.trim())
+                                .queryParam("printType", "books")
+                                .queryParam("maxResults", safeLimit)
+                                .queryParam("startIndex", Math.max(startIndex, 0))
+                                .queryParam("key", googleBooksApiKey);
+                        if (language != null && !language.isBlank()) {
+                            builder.queryParam("langRestrict", language);
+                        }
+                        return builder.build();
+                    })
                     .retrieve()
                     .body(String.class);
             if (body == null) {
@@ -151,6 +188,10 @@ public class BookServiceImpl implements BookService {
             List<BookDto> result = new ArrayList<>();
             for (JsonNode item : items) {
                 JsonNode volume = item.path("volumeInfo");
+                if (language != null
+                        && !language.equalsIgnoreCase(volume.path("language").asText(""))) {
+                    continue;
+                }
                 String title = truncate(volume.path("title").asText(""), 255);
                 if (title.isBlank()) {
                     continue;
@@ -199,6 +240,204 @@ public class BookServiceImpl implements BookService {
             throw new IllegalArgumentException("Không thể tìm kiếm sách Google Books: "
                     + e.getMessage(), e);
         }
+    }
+
+    @Override
+    public CategoryImportSummaryDto importExternalForCategory(
+            Long categoryId,
+            int targetCount
+    ) {
+        if (targetCount < 1 || targetCount > 200) {
+            throw new IllegalArgumentException("Số sách mục tiêu phải từ 1 đến 200");
+        }
+        Category category = categoryRepository.findById(categoryId).orElseThrow(
+                () -> new EntityNotFoundException("Không tìm thấy thể loại: " + categoryId)
+        );
+
+        long totalCount = bookRepository.countByCategoriesId(categoryId);
+        int addedCount = 0;
+        int pagesFetched = 0;
+        Set<String> seenIsbns = new HashSet<>();
+        String subjectQuery = googleBooksQueryForCategory(category);
+
+        for (String vietnameseAuthor : vietnameseAuthorsForCategory(categoryId)) {
+            for (int startIndex = 0;
+                    totalCount < targetCount && pagesFetched < MAX_IMPORT_PAGES;
+                    startIndex += GOOGLE_BOOKS_PAGE_SIZE) {
+                String query = subjectQuery + " inauthor:\"" + vietnameseAuthor + "\"";
+                List<BookDto> candidates = searchExternal(
+                        query, GOOGLE_BOOKS_PAGE_SIZE, startIndex, "vi");
+                pagesFetched++;
+                if (candidates.isEmpty()) {
+                    break;
+                }
+                for (BookDto candidate : candidates) {
+                    if (totalCount >= targetCount) {
+                        break;
+                    }
+                    if (!isVietnameseAuthor(candidate.getAuthor(), vietnameseAuthor)) {
+                        continue;
+                    }
+
+                    String isbn = candidate.getIsbn() == null
+                            ? ""
+                            : candidate.getIsbn().replace("-", "").trim();
+                    if (isbn.isBlank() || !seenIsbns.add(isbn)) {
+                        continue;
+                    }
+
+                    Optional<Book> existing = bookRepository.findByIsbn(isbn);
+                    if (existing.isPresent()) {
+                        Book book = existing.get();
+                        boolean alreadyInCategory = book.getCategories().stream()
+                                .anyMatch(existingCategory ->
+                                        categoryId.equals(existingCategory.getId()));
+                        if (alreadyInCategory) {
+                            continue;
+                        }
+                        book.getCategories().add(category);
+                        bookRepository.save(book);
+                        totalCount++;
+                        addedCount++;
+                        continue;
+                    }
+
+                    Book book = new Book();
+                    book.setTitle(truncate(candidate.getTitle(), 255));
+                    book.setAuthor(truncate(candidate.getAuthor(), 255));
+                    book.setIsbn(isbn);
+                    book.setPrice(candidate.getPrice() == null
+                            ? BigDecimal.ZERO
+                            : candidate.getPrice());
+                    book.setDescription(truncate(candidate.getDescription(), 255));
+                    book.setCoverImage(candidate.getCoverImage());
+                    book.setStock(20);
+                    book.setCategories(new HashSet<>(Set.of(category)));
+                    bookRepository.save(book);
+                    totalCount++;
+                    addedCount++;
+                }
+                if (candidates.size() < GOOGLE_BOOKS_PAGE_SIZE) {
+                    break;
+                }
+            }
+        }
+
+        return new CategoryImportSummaryDto(
+                categoryId,
+                category.getName(),
+                addedCount,
+                totalCount
+        );
+    }
+
+    private List<String> vietnameseAuthorsForCategory(Long categoryId) {
+        return switch (categoryId.intValue()) {
+            case 1 -> List.of(
+                    "Nguyễn Nhật Ánh", "Nguyễn Ngọc Tư", "Nam Cao", "Tô Hoài",
+                    "Bảo Ninh", "Nguyễn Huy Thiệp", "Vũ Trọng Phụng",
+                    "Dương Thu Hương", "Nguyễn Phan Quế Mai"
+            );
+            case 2 -> List.of(
+                    "Nguyễn Hiến Lê", "Nguyễn Duy Cần", "Thích Nhất Hạnh",
+                    "Nguyễn Phi Vân", "Phạm Lữ Ân", "Đặng Hoàng Giang"
+            );
+            case 3 -> List.of(
+                    "Nguyễn Phi Vân", "Lý Quí Trung", "Nguyễn Trần Bạt",
+                    "Trần Đình Thiên", "Phạm Chi Lan", "Nguyễn Mạnh Hùng"
+            );
+            case 4 -> List.of(
+                    "Nguyễn Nhật Ánh", "Tô Hoài", "Võ Quảng", "Đoàn Giỏi",
+                    "Trần Đức Tiến", "Trần Hoài Dương", "Nguyễn Huy Tưởng"
+            );
+            case 5 -> List.of(
+                    "Trần Trọng Kim", "Phan Bội Châu", "Dương Trung Quốc",
+                    "Nguyễn Khắc Thuần", "Lê Văn Lan", "Nguyễn Hiến Lê"
+            );
+            case 6 -> List.of(
+                    "Nguyễn Quân", "Bùi Xuân Phái", "Trịnh Công Sơn",
+                    "Phan Cẩm Thượng", "Nguyễn Đình Đăng"
+            );
+            case 7 -> List.of(
+                    "Nguyễn Lân Dũng", "Hoàng Tụy", "Nguyễn Văn Hiệu",
+                    "Trần Nam Dũng", "Nguyễn Văn Tuệ", "Bùi Văn Ga"
+            );
+            case 8 -> List.of(
+                    "Thích Nhất Hạnh", "Nguyễn Duy Cần", "Nguyễn Khắc Viện",
+                    "Đặng Hoàng Giang", "Nguyễn Hiến Lê", "Lê Minh Quốc"
+            );
+            default -> List.of();
+        };
+    }
+
+    private boolean isVietnameseAuthor(String actualAuthor, String expectedAuthor) {
+        return normalizeAuthorName(actualAuthor).equals(normalizeAuthorName(expectedAuthor));
+    }
+
+    private String normalizeAuthorName(String author) {
+        String normalized = Normalizer.normalize(
+                        author == null ? "" : author,
+                        Normalizer.Form.NFD
+                )
+                .replaceAll("\\p{M}+", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'D')
+                .replaceAll("[^a-zA-Z0-9]", " ")
+                .toLowerCase(Locale.ROOT);
+        String[] nameParts = normalized.trim().split("\\s+");
+        Arrays.sort(nameParts);
+        return String.join(" ", nameParts);
+    }
+
+    private String googleBooksQueryForCategory(Category category) {
+        String categoryName = category.getName();
+        String normalized = Normalizer.normalize(categoryName, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'D')
+                .replace("&", " ")
+                .replaceAll("\\s+", " ")
+                .trim()
+                .toLowerCase(Locale.ROOT);
+        String seededCategoryQuery = switch (category.getId().intValue()) {
+            case 1 -> "subject:fiction";
+            case 2 -> "subject:self-help";
+            case 3 -> "subject:business";
+            case 4 -> "subject:juvenile";
+            case 5 -> "subject:history";
+            case 6 -> "subject:art";
+            case 7 -> "subject:science";
+            case 8 -> "subject:psychology";
+            default -> "";
+        };
+        if (!seededCategoryQuery.isBlank()) {
+            return seededCategoryQuery;
+        }
+        if (normalized.startsWith("van hoc")) {
+            return "subject:fiction";
+        }
+        if (normalized.startsWith("phat trien ban than")) {
+            return "subject:self-help";
+        }
+        if (normalized.startsWith("kinh te")) {
+            return "subject:business";
+        }
+        if (normalized.startsWith("thieu nhi")) {
+            return "subject:juvenile";
+        }
+        if (normalized.startsWith("lich su")) {
+            return "subject:history";
+        }
+        if (normalized.startsWith("nghe thuat")) {
+            return "subject:art";
+        }
+        if (normalized.startsWith("khoa hoc")) {
+            return "subject:science";
+        }
+        if (normalized.startsWith("tam ly")) {
+            return "subject:psychology";
+        }
+        return categoryName;
     }
 
     @Override

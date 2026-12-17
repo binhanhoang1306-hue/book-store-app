@@ -13,6 +13,7 @@ import 'package:nookbook/core/widgets/error_view.dart';
 import 'package:nookbook/features/admin/presentation/admin_shell.dart';
 import 'package:nookbook/features/books/application/book_providers.dart';
 import 'package:nookbook/features/books/domain/book.dart';
+import 'package:nookbook/features/books/domain/category_import_result.dart';
 import 'package:nookbook/features/books/presentation/widgets/book_cover.dart';
 
 /// Màn 31 "Quản lý sách", 32 "Tìm kiếm sách", 35 "Xác nhận xóa sách".
@@ -26,6 +27,8 @@ class AdminBooksPage extends ConsumerStatefulWidget {
 class _AdminBooksPageState extends ConsumerState<AdminBooksPage> {
   final _search = TextEditingController();
   String _query = '';
+  bool _isImporting = false;
+  String? _importProgress;
 
   @override
   void dispose() {
@@ -51,6 +54,77 @@ class _AdminBooksPageState extends ConsumerState<AdminBooksPage> {
       if (mounted) {
         AppToast.error(context,
             title: 'Chưa thể xóa sách', message: errorMessage(e));
+      }
+    }
+  }
+
+  Future<void> _importCatalog() async {
+    if (_isImporting) return;
+    final confirmed = await showConfirmDialog(
+      context,
+      icon: Icons.cloud_download_outlined,
+      title: 'Bổ sung sách cho tất cả thể loại?',
+      message:
+          'Sẽ tìm sách từ Google Books và bổ sung mỗi thể loại lên tối đa 200 cuốn.',
+      confirmLabel: 'Bắt đầu nhập',
+    );
+    if (!confirmed || !mounted) return;
+    setState(() {
+      _isImporting = true;
+      _importProgress = 'Đang chuẩn bị...';
+    });
+
+    final results = <CategoryImportResult>[];
+    try {
+      final categories = await ref.read(categoriesProvider.future);
+      for (var index = 0; index < categories.length; index++) {
+        if (!mounted) return;
+        final category = categories[index];
+        setState(() {
+          _importProgress =
+              'Thể loại ${index + 1}/${categories.length}: ${category.name}';
+        });
+        results.add(await ref.read(bookRepositoryProvider).importCategoryBooks(
+              category.id,
+              targetCount: 200,
+            ));
+      }
+
+      if (!mounted) return;
+      refreshCatalog(ref);
+      final addedCount = results.fold<int>(
+        0,
+        (total, result) => total + result.addedCount,
+      );
+      final incomplete = results
+          .where((result) => result.totalCount < 200)
+          .map((result) => result.categoryName)
+          .toList();
+      AppToast.success(
+        context,
+        title: 'Đã hoàn tất nhập sách',
+        message: incomplete.isEmpty
+            ? 'Đã thêm $addedCount sách; mỗi thể loại hiện có ít nhất 200 cuốn.'
+            : 'Đã thêm $addedCount sách. Chưa đủ 200 cuốn: ${incomplete.join(', ')}.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      refreshCatalog(ref);
+      final addedCount = results.fold<int>(
+        0,
+        (total, result) => total + result.addedCount,
+      );
+      AppToast.error(
+        context,
+        title: 'Nhập sách chưa hoàn tất',
+        message: 'Đã thêm $addedCount sách trước khi dừng. ${errorMessage(e)}',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isImporting = false;
+          _importProgress = null;
+        });
       }
     }
   }
@@ -98,6 +172,25 @@ class _AdminBooksPageState extends ConsumerState<AdminBooksPage> {
                   ),
                 ],
               ),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _isImporting ? null : _importCatalog,
+                  icon: _isImporting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cloud_download_outlined),
+                  label: Text(
+                    _isImporting
+                        ? _importProgress ?? 'Đang nhập sách...'
+                        : 'Bổ sung tối đa 200 sách mỗi thể loại',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               AppSearchBar(
                 controller: _search,
                 hint: 'Tìm tên sách, tác giả, ISBN',

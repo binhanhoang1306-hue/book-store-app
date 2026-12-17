@@ -3,18 +3,25 @@ package com.example.bookstore.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.bookstore.dto.user.ChangePasswordRequestDto;
+import com.example.bookstore.dto.user.ForgotPasswordRequestDto;
+import com.example.bookstore.dto.user.ResetPasswordRequestDto;
 import com.example.bookstore.dto.user.UpdateProfileRequestDto;
 import com.example.bookstore.dto.user.UserLoginResponseDto;
 import com.example.bookstore.dto.user.UserProfileDto;
 import com.example.bookstore.dto.user.UserRegistrationRequestDto;
 import com.example.bookstore.dto.user.UserResponseDto;
+import com.example.bookstore.dto.user.VerifyPasswordResetCodeRequestDto;
 import com.example.bookstore.exception.RegistrationException;
 import com.example.bookstore.mapper.UserMapper;
+import com.example.bookstore.model.PasswordResetToken;
 import com.example.bookstore.model.Role;
 import com.example.bookstore.model.User;
 import com.example.bookstore.repository.role.RoleRepository;
@@ -25,6 +32,7 @@ import com.example.bookstore.security.JwtUtil;
 import com.example.bookstore.security.oauth.OAuthTokenVerifier;
 import com.example.bookstore.security.oauth.OAuthUserInfo;
 import com.example.bookstore.service.impl.UserServiceImpl;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Optional;
@@ -33,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -140,6 +149,67 @@ class UserServiceTest {
 
         assertThrows(IllegalArgumentException.class, () ->
                 userService.changePassword(1L, requestDto));
+    }
+
+    @Test
+    @DisplayName("Forgot password creates a six-digit verification code")
+    void forgotPassword_CreatesSixDigitCode() {
+        when(userRepository.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        when(passwordResetTokenRepository.existsByToken(anyString())).thenReturn(false);
+
+        userService.forgotPassword(new ForgotPasswordRequestDto(user.getEmail()));
+
+        ArgumentCaptor<PasswordResetToken> tokenCaptor =
+                ArgumentCaptor.forClass(PasswordResetToken.class);
+        verify(passwordResetTokenRepository).save(tokenCaptor.capture());
+        assertTrue(tokenCaptor.getValue().getToken().matches("\\d{6}"));
+    }
+
+    @Test
+    @DisplayName("Reset code must belong to the email being verified")
+    void verifyPasswordResetCode_WrongEmail_ThrowsException() {
+        PasswordResetToken resetToken = new PasswordResetToken(
+                "123456", user, LocalDateTime.now().plusMinutes(15));
+        when(passwordResetTokenRepository.findByToken("123456"))
+                .thenReturn(Optional.of(resetToken));
+
+        assertThrows(IllegalArgumentException.class, () ->
+                userService.verifyPasswordResetCode(
+                        new VerifyPasswordResetCodeRequestDto("other@bookapp.com", "123456")));
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    @DisplayName("Reset password only succeeds with a valid six-digit code")
+    void resetPassword_ValidCode_UpdatesPasswordAndConsumesCode() {
+        PasswordResetToken resetToken = new PasswordResetToken(
+                "123456", user, LocalDateTime.now().plusMinutes(15));
+        when(passwordResetTokenRepository.findByToken("123456"))
+                .thenReturn(Optional.of(resetToken));
+        when(passwordEncoder.encode("newPassword")).thenReturn("encodedNewPassword");
+
+        userService.resetPassword(new ResetPasswordRequestDto(
+                "123456", "newPassword", "newPassword"));
+
+        assertEquals("encodedNewPassword", user.getPassword());
+        verify(userRepository).save(user);
+        verify(passwordResetTokenRepository).delete(resetToken);
+    }
+
+    @Test
+    @DisplayName("Reset password rejects mismatched confirmation without changing the user")
+    void resetPassword_MismatchedPasswords_DoesNotUpdatePassword() {
+        PasswordResetToken resetToken = new PasswordResetToken(
+                "123456", user, LocalDateTime.now().plusMinutes(15));
+        when(passwordResetTokenRepository.findByToken("123456"))
+                .thenReturn(Optional.of(resetToken));
+
+        assertThrows(IllegalArgumentException.class, () ->
+                userService.resetPassword(new ResetPasswordRequestDto(
+                        "123456", "newPassword", "differentPassword")));
+
+        verify(userRepository, never()).save(any(User.class));
+        verify(passwordResetTokenRepository, never()).delete(resetToken);
     }
 
     @Test

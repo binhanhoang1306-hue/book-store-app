@@ -22,12 +22,20 @@ abstract class AuthRepository {
   /// Đăng nhập bằng Facebook access token.
   Future<String> loginWithFacebook({required String accessToken});
 
-  /// Quên mật khẩu: gửi token đặt lại mật khẩu qua email.
+  /// Quên mật khẩu: gửi mã đặt lại mật khẩu qua email.
   Future<void> forgotPassword({required String email});
 
-  /// Đặt lại mật khẩu bằng token.
+  /// Xác minh mã đặt lại mật khẩu đã gửi tới email.
+  Future<void> verifyPasswordResetCode({
+    required String email,
+    required String code,
+  });
+
+  /// Đặt lại mật khẩu bằng mã đã xác minh.
   Future<void> resetPassword(
-      {required String token, required String newPassword});
+      {required String token,
+      required String newPassword,
+      required String repeatNewPassword});
 }
 
 /// Dữ liệu giả: email/mật khẩu nào cũng đăng nhập được.
@@ -79,9 +87,25 @@ class MockAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> resetPassword(
-      {required String token, required String newPassword}) async {
+  Future<void> verifyPasswordResetCode({
+    required String email,
+    required String code,
+  }) async {
     await Future.delayed(const Duration(milliseconds: 400));
+    if (code != '123456') {
+      throw Exception('Mã xác nhận không hợp lệ hoặc đã hết hạn');
+    }
+  }
+
+  @override
+  Future<void> resetPassword(
+      {required String token,
+      required String newPassword,
+      required String repeatNewPassword}) async {
+    await Future.delayed(const Duration(milliseconds: 400));
+    if (token != '123456') {
+      throw Exception('Mã xác nhận không hợp lệ hoặc đã hết hạn');
+    }
   }
 }
 
@@ -166,11 +190,25 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> verifyPasswordResetCode({
+    required String email,
+    required String code,
+  }) async {
+    await _dio.post('/auth/verify-password-reset-code', data: {
+      'email': email,
+      'code': code,
+    });
+  }
+
+  @override
   Future<void> resetPassword(
-      {required String token, required String newPassword}) async {
+      {required String token,
+      required String newPassword,
+      required String repeatNewPassword}) async {
     await _dio.post('/auth/reset-password', data: {
       'token': token,
       'newPassword': newPassword,
+      'repeatNewPassword': repeatNewPassword,
     });
   }
 }

@@ -9,6 +9,7 @@ import com.nookbook.user.dto.UserLoginResponseDto;
 import com.nookbook.user.dto.UserProfileDto;
 import com.nookbook.user.dto.UserRegistrationRequestDto;
 import com.nookbook.user.dto.UserResponseDto;
+import com.nookbook.user.dto.VerifyPasswordResetCodeRequestDto;
 import com.nookbook.user.model.PasswordResetToken;
 import com.nookbook.user.model.Role;
 import com.nookbook.user.model.User;
@@ -16,9 +17,10 @@ import com.nookbook.user.repository.PasswordResetTokenRepository;
 import com.nookbook.user.repository.RoleRepository;
 import com.nookbook.user.repository.UserRepository;
 import com.nookbook.user.security.JwtUtil;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,6 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class UserService {
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordResetTokenRepository tokenRepository;
@@ -114,15 +118,16 @@ public class UserService {
     public void forgotPassword(ForgotPasswordRequestDto req) {
         userRepository.findByEmail(req.email()).ifPresent(user -> {
             PasswordResetToken prt = new PasswordResetToken();
-            prt.setToken(UUID.randomUUID().toString());
+            prt.setToken(generatePasswordResetCode());
             prt.setUser(user);
-            prt.setExpiresAt(LocalDateTime.now().plusMinutes(30));
+            prt.setExpiresAt(LocalDateTime.now().plusMinutes(15));
             tokenRepository.save(prt);
             try {
                 SimpleMailMessage msg = new SimpleMailMessage();
                 msg.setTo(user.getEmail());
                 msg.setSubject("NookBook - Password Reset");
-                msg.setText("Your reset token is: " + prt.getToken());
+                msg.setText("Your six-digit password reset code is: " + prt.getToken()
+                        + "\nThe code expires in 15 minutes.");
                 mailSender.send(msg);
             } catch (Exception e) {
                 log.warn("Could not send email: {}", e.getMessage());
@@ -130,18 +135,42 @@ public class UserService {
         });
     }
 
+    @Transactional(readOnly = true)
+    public void verifyPasswordResetCode(VerifyPasswordResetCodeRequestDto req) {
+        PasswordResetToken prt = findValidPasswordResetToken(req.code());
+        if (!prt.getUser().getEmail().equalsIgnoreCase(req.email())) {
+            throw new IllegalArgumentException("Invalid or expired reset code");
+        }
+    }
+
     @Transactional
     public void resetPassword(ResetPasswordRequestDto req) {
-        PasswordResetToken prt = tokenRepository.findByToken(req.token())
-                .orElseThrow(() -> new IllegalArgumentException("Invalid token"));
-        if (prt.isUsed() || prt.getExpiresAt().isBefore(LocalDateTime.now())) {
-            throw new IllegalArgumentException("Token expired or already used");
+        PasswordResetToken prt = findValidPasswordResetToken(req.token());
+        if (!req.newPassword().equals(req.repeatNewPassword())) {
+            throw new IllegalArgumentException("New passwords do not match");
         }
         User u = prt.getUser();
         u.setPassword(passwordEncoder.encode(req.newPassword()));
         userRepository.save(u);
         prt.setUsed(true);
         tokenRepository.save(prt);
+    }
+
+    private String generatePasswordResetCode() {
+        String code;
+        do {
+            code = String.format(Locale.ROOT, "%06d", SECURE_RANDOM.nextInt(1_000_000));
+        } while (tokenRepository.existsByToken(code));
+        return code;
+    }
+
+    private PasswordResetToken findValidPasswordResetToken(String code) {
+        PasswordResetToken token = tokenRepository.findByToken(code)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid or expired reset code"));
+        if (token.isUsed() || token.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException("Reset code expired or already used");
+        }
+        return token;
     }
 
     private UserProfileDto toProfile(User u) {

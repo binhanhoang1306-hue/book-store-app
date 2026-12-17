@@ -10,6 +10,7 @@ import com.example.bookstore.dto.user.UserLoginResponseDto;
 import com.example.bookstore.dto.user.UserProfileDto;
 import com.example.bookstore.dto.user.UserRegistrationRequestDto;
 import com.example.bookstore.dto.user.UserResponseDto;
+import com.example.bookstore.dto.user.VerifyPasswordResetCodeRequestDto;
 import com.example.bookstore.exception.EntityNotFoundException;
 import com.example.bookstore.exception.RegistrationException;
 import com.example.bookstore.mapper.UserMapper;
@@ -27,14 +28,16 @@ import com.example.bookstore.security.oauth.OAuthTokenVerifier;
 import com.example.bookstore.security.oauth.OAuthUserInfo;
 import com.example.bookstore.service.ShoppingCartService;
 import com.example.bookstore.service.UserService;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -46,6 +49,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Service
 public class UserServiceImpl implements UserService {
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    @Value("${spring.mail.username:}")
+    private String mailFrom;
+
     private final UserRepository userRepository;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
@@ -178,7 +186,7 @@ public class UserServiceImpl implements UserService {
         }
 
         passwordResetTokenRepository.deleteByUserId(user.getId());
-        String token = UUID.randomUUID().toString();
+        String token = generatePasswordResetCode();
         PasswordResetToken resetToken = new PasswordResetToken(
                 token,
                 user,
@@ -194,14 +202,17 @@ public class UserServiceImpl implements UserService {
             }
             try {
                 SimpleMailMessage message = new SimpleMailMessage();
-                if (sender instanceof JavaMailSenderImpl impl
-                        && impl.getUsername() != null && !impl.getUsername().isBlank()) {
-                    message.setFrom(impl.getUsername());
-                }
+                if (mailFrom != null && !mailFrom.isBlank()) {
+                message.setFrom(mailFrom.trim());
+            } else if (sender instanceof JavaMailSenderImpl impl
+                    && impl.getUsername() != null
+                    && !impl.getUsername().isBlank()) {
+                message.setFrom(impl.getUsername().trim());
+            }
                 message.setTo(user.getEmail());
                 message.setSubject("NookBook - Đặt lại mật khẩu");
-                message.setText("Xin chào,\n\nMã đặt lại mật khẩu của bạn là: "
-                        + token + "\nToken có hiệu lực trong 15 phút.\n\nTrân trọng,\nNookBook");
+                message.setText("Xin chào,\n\nMã xác nhận đặt lại mật khẩu của bạn là: "
+                        + token + "\nMã có hiệu lực trong 15 phút.\n\nTrân trọng,\nNookBook");
                 sender.send(message);
             } catch (Exception e) {
                 log.warn("Không thể gửi email đặt lại mật khẩu tới {}: {}",
@@ -212,17 +223,17 @@ public class UserServiceImpl implements UserService {
 
     @Transactional
     @Override
-    public void resetPassword(ResetPasswordRequestDto requestDto) {
-        PasswordResetToken resetToken = passwordResetTokenRepository
-                .findByToken(requestDto.token())
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Token không hợp lệ hoặc đã hết hạn"
-                ));
-
-        if (resetToken.isExpired()) {
-            passwordResetTokenRepository.delete(resetToken);
-            throw new IllegalArgumentException("Token đã hết hạn");
+    public void verifyPasswordResetCode(VerifyPasswordResetCodeRequestDto requestDto) {
+        PasswordResetToken resetToken = findValidPasswordResetToken(requestDto.code());
+        if (!resetToken.getUser().getEmail().equalsIgnoreCase(requestDto.email())) {
+            throw new IllegalArgumentException("Mã xác nhận không hợp lệ hoặc đã hết hạn");
         }
+    }
+
+    @Transactional
+    @Override
+    public void resetPassword(ResetPasswordRequestDto requestDto) {
+        PasswordResetToken resetToken = findValidPasswordResetToken(requestDto.token());
 
         if (!requestDto.newPassword().equals(requestDto.repeatNewPassword())) {
             throw new IllegalArgumentException("Mật khẩu mới và mật khẩu xác nhận không khớp");
@@ -232,6 +243,27 @@ public class UserServiceImpl implements UserService {
         user.setPassword(passwordEncoder.encode(requestDto.newPassword()));
         userRepository.save(user);
         passwordResetTokenRepository.delete(resetToken);
+    }
+
+    private String generatePasswordResetCode() {
+        String code;
+        do {
+            code = String.format(Locale.ROOT, "%06d", SECURE_RANDOM.nextInt(1_000_000));
+        } while (passwordResetTokenRepository.existsByToken(code));
+        return code;
+    }
+
+    private PasswordResetToken findValidPasswordResetToken(String code) {
+        PasswordResetToken resetToken = passwordResetTokenRepository
+                .findByToken(code)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Mã xác nhận không hợp lệ hoặc đã hết hạn"
+                ));
+        if (resetToken.isExpired()) {
+            passwordResetTokenRepository.delete(resetToken);
+            throw new IllegalArgumentException("Mã xác nhận đã hết hạn");
+        }
+        return resetToken;
     }
 
     @Transactional

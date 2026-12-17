@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:nookbook/core/network/json_utils.dart';
 import 'package:nookbook/features/books/domain/book.dart';
 import 'package:nookbook/features/books/domain/book_category.dart';
+import 'package:nookbook/features/books/domain/category_import_result.dart';
 
 /// Giao diện (UI) chỉ biết lớp này, không biết dữ liệu đến từ mock hay API.
 abstract class BookRepository {
@@ -10,6 +11,10 @@ abstract class BookRepository {
   Future<List<Book>> search(String query);
   Future<List<Book>> searchExternal(String query);
   Future<Book> importExternalBook(String isbn);
+  Future<CategoryImportResult> importCategoryBooks(
+    int categoryId, {
+    required int targetCount,
+  });
   Future<List<BookCategory>> getCategories();
   Future<List<Book>> getBooksByCategory(int categoryId);
   Future<List<Book>> getNewArrivals();
@@ -141,6 +146,13 @@ class MockBookRepository implements BookRepository {
       throw UnsupportedError('Import ngoài không hỗ trợ trong chế độ mock');
 
   @override
+  Future<CategoryImportResult> importCategoryBooks(
+    int categoryId, {
+    required int targetCount,
+  }) =>
+      throw UnsupportedError('Import ngoài không hỗ trợ trong chế độ mock');
+
+  @override
   Future<List<BookCategory>> getCategories() =>
       _delay(List<BookCategory>.of(_categories));
 
@@ -266,6 +278,22 @@ class ApiBookRepository implements BookRepository {
       queryParameters: {'isbn': isbn},
     );
     return Book.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<CategoryImportResult> importCategoryBooks(
+    int categoryId, {
+    required int targetCount,
+  }) async {
+    final res = await _dio.post(
+      '/books/external/import-category/$categoryId',
+      queryParameters: {'targetCount': targetCount},
+      options: Options(
+        connectTimeout: const Duration(minutes: 2),
+        receiveTimeout: const Duration(minutes: 2),
+      ),
+    );
+    return CategoryImportResult.fromJson(res.data as Map<String, dynamic>);
   }
 
   @override
