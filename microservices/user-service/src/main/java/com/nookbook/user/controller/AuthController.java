@@ -2,6 +2,7 @@ package com.nookbook.user.controller;
 
 import com.nookbook.user.dto.ForgotPasswordRequestDto;
 import com.nookbook.user.dto.ResetPasswordRequestDto;
+import com.nookbook.user.dto.VerifyPasswordResetCodeRequestDto;
 import com.nookbook.user.dto.UserLoginRequestDto;
 import com.nookbook.user.dto.UserLoginResponseDto;
 import com.nookbook.user.dto.UserRegistrationRequestDto;
@@ -39,6 +40,13 @@ public class AuthController {
     @PostMapping("/forgot-password")
     public void forgotPassword(@RequestBody @Valid ForgotPasswordRequestDto requestDto) {
         userService.forgotPassword(requestDto);
+    }
+
+    @Operation(summary = "Verify password reset code")
+    @PostMapping("/verify-password-reset-code")
+    public void verifyPasswordResetCode(
+            @RequestBody @Valid VerifyPasswordResetCodeRequestDto requestDto) {
+        userService.verifyPasswordResetCode(requestDto);
     }
 
     @Operation(summary = "Reset password using token")

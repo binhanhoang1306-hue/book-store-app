@@ -8,6 +8,7 @@ import com.example.bookstore.dto.user.UserLoginRequestDto;
 import com.example.bookstore.dto.user.UserLoginResponseDto;
 import com.example.bookstore.dto.user.UserRegistrationRequestDto;
 import com.example.bookstore.dto.user.UserResponseDto;
+import com.example.bookstore.dto.user.VerifyPasswordResetCodeRequestDto;
 import com.example.bookstore.exception.RegistrationException;
 import com.example.bookstore.model.User.AuthProvider;
 import com.example.bookstore.security.AuthenticationService;
@@ -73,6 +74,13 @@ public class AuthController {
     public void forgotPassword(
             @RequestBody @Valid ForgotPasswordRequestDto requestDto) {
         userService.forgotPassword(requestDto);
+    }
+
+    @Operation(summary = "Verify password reset code")
+    @PostMapping("/verify-password-reset-code")
+    public void verifyPasswordResetCode(
+            @RequestBody @Valid VerifyPasswordResetCodeRequestDto requestDto) {
+        userService.verifyPasswordResetCode(requestDto);
     }
 
     @Operation(summary = "Reset password", description = "Reset password with token")
