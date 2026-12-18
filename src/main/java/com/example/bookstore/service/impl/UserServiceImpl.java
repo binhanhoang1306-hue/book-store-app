@@ -203,13 +203,13 @@ public class UserServiceImpl implements UserService {
             try {
                 SimpleMailMessage message = new SimpleMailMessage();
                 if (mailFrom != null && !mailFrom.isBlank()) {
-                message.setFrom(mailFrom.trim());
-            } else if (sender instanceof JavaMailSenderImpl impl
-                    && impl.getUsername() != null
-                    && !impl.getUsername().isBlank()) {
-                message.setFrom(impl.getUsername().trim());
-            }
-                message.setTo(user.getEmail());
+                    message.setFrom(mailFrom.trim());
+                } else if (sender instanceof JavaMailSenderImpl impl
+                        && impl.getUsername() != null
+                        && !impl.getUsername().isBlank()) {
+                    message.setFrom(impl.getUsername().trim());
+                }
+                message.setTo(user.getEmail()); 
                 message.setSubject("NookBook - Đặt lại mật khẩu");
                 message.setText("Xin chào,\n\nMã xác nhận đặt lại mật khẩu của bạn là: "
                         + token + "\nMã có hiệu lực trong 15 phút.\n\nTrân trọng,\nNookBook");
