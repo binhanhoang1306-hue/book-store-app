@@ -186,12 +186,9 @@ public class BookServiceImpl implements BookService {
 
             JsonNode items = objectMapper.readTree(body).path("items");
             List<BookDto> result = new ArrayList<>();
+            List<Category> allCategories = categoryRepository.findAll();
             for (JsonNode item : items) {
                 JsonNode volume = item.path("volumeInfo");
-                if (language != null
-                        && !language.equalsIgnoreCase(volume.path("language").asText(""))) {
-                    continue;
-                }
                 String title = truncate(volume.path("title").asText(""), 255);
                 if (title.isBlank()) {
                     continue;
@@ -202,7 +199,11 @@ public class BookServiceImpl implements BookService {
                         : "Google Books";
                 String isbn = firstIsbn(volume.path("industryIdentifiers"));
                 if (isbn.isBlank()) {
-                    continue;
+                    String volumeId = item.path("id").asText("").trim();
+                    if (volumeId.isBlank()) {
+                        continue;
+                    }
+                    isbn = "GB-" + volumeId;
                 }
 
                 Optional<Book> existing = bookRepository.findByIsbn(isbn);
@@ -223,6 +224,8 @@ public class BookServiceImpl implements BookService {
                 String coverImage = getGoogleBooksCover(volume);
                 String description = truncate(volume.path("description").asText(""), 255);
                 BigDecimal price = getGoogleBooksPrice(volume);
+                Set<Long> matchedCategoryIds = mapGoogleCategoryIds(
+                        volume.path("categories"), allCategories);
 
                 result.add(new BookDto()
                         .setId(0L)
@@ -233,7 +236,7 @@ public class BookServiceImpl implements BookService {
                         .setDescription(description)
                         .setCoverImage(coverImage)
                         .setStock(20)
-                        .setCategoryIds(Set.of()));
+                        .setCategoryIds(matchedCategoryIds));
             }
             return result;
         } catch (Exception e) {
@@ -260,6 +263,7 @@ public class BookServiceImpl implements BookService {
         Set<String> seenIsbns = new HashSet<>();
         String subjectQuery = googleBooksQueryForCategory(category);
 
+        // Bước 1: Ưu tiên tìm theo danh sách tác giả Việt Nam
         for (String vietnameseAuthor : vietnameseAuthorsForCategory(categoryId)) {
             for (int startIndex = 0;
                     totalCount < targetCount && pagesFetched < MAX_IMPORT_PAGES;
@@ -278,48 +282,38 @@ public class BookServiceImpl implements BookService {
                     if (!isVietnameseAuthor(candidate.getAuthor(), vietnameseAuthor)) {
                         continue;
                     }
-
-                    String isbn = candidate.getIsbn() == null
-                            ? ""
-                            : candidate.getIsbn().replace("-", "").trim();
-                    if (isbn.isBlank() || !seenIsbns.add(isbn)) {
-                        continue;
-                    }
-
-                    Optional<Book> existing = bookRepository.findByIsbn(isbn);
-                    if (existing.isPresent()) {
-                        Book book = existing.get();
-                        boolean alreadyInCategory = book.getCategories().stream()
-                                .anyMatch(existingCategory ->
-                                        categoryId.equals(existingCategory.getId()));
-                        if (alreadyInCategory) {
-                            continue;
-                        }
-                        book.getCategories().add(category);
-                        bookRepository.save(book);
+                    if (saveImportedCandidate(candidate, category, categoryId, seenIsbns)) {
                         totalCount++;
                         addedCount++;
-                        continue;
                     }
-
-                    Book book = new Book();
-                    book.setTitle(truncate(candidate.getTitle(), 255));
-                    book.setAuthor(truncate(candidate.getAuthor(), 255));
-                    book.setIsbn(isbn);
-                    book.setPrice(candidate.getPrice() == null
-                            ? BigDecimal.ZERO
-                            : candidate.getPrice());
-                    book.setDescription(truncate(candidate.getDescription(), 255));
-                    book.setCoverImage(candidate.getCoverImage());
-                    book.setStock(20);
-                    book.setCategories(new HashSet<>(Set.of(category)));
-                    bookRepository.save(book);
-                    totalCount++;
-                    addedCount++;
                 }
                 if (candidates.size() < GOOGLE_BOOKS_PAGE_SIZE) {
                     break;
                 }
+            }
+        }
+
+        // Bước 2 (Fallback): Nếu vẫn chưa đủ targetCount, tìm rộng theo subjectQuery
+        for (int startIndex = 0;
+                totalCount < targetCount && pagesFetched < MAX_IMPORT_PAGES;
+                startIndex += GOOGLE_BOOKS_PAGE_SIZE) {
+            List<BookDto> candidates = searchExternal(
+                    subjectQuery, GOOGLE_BOOKS_PAGE_SIZE, startIndex, "vi");
+            pagesFetched++;
+            if (candidates.isEmpty()) {
+                break;
+            }
+            for (BookDto candidate : candidates) {
+                if (totalCount >= targetCount) {
+                    break;
+                }
+                if (saveImportedCandidate(candidate, category, categoryId, seenIsbns)) {
+                    totalCount++;
+                    addedCount++;
+                }
+            }
+            if (candidates.size() < GOOGLE_BOOKS_PAGE_SIZE) {
+                break;
             }
         }
 
@@ -329,6 +323,119 @@ public class BookServiceImpl implements BookService {
                 addedCount,
                 totalCount
         );
+    }
+
+    private boolean saveImportedCandidate(
+            BookDto candidate,
+            Category category,
+            Long categoryId,
+            Set<String> seenIsbns
+    ) {
+        String isbn = candidate.getIsbn() == null
+                ? ""
+                : candidate.getIsbn().replace("-", "").trim();
+
+        if (isbn.isBlank()) {
+            String title = candidate.getTitle() == null
+                    ? ""
+                    : candidate.getTitle().trim().toLowerCase();
+            String author = candidate.getAuthor() == null
+                    ? ""
+                    : candidate.getAuthor().trim().toLowerCase();
+            if (title.isBlank()) {
+                return false;
+            }
+            isbn = "GB-" + Integer.toHexString((title + "|" + author).hashCode());
+        }
+
+        if (!seenIsbns.add(isbn)) {
+            return false;
+        }
+
+        Set<Category> targetCategories = new HashSet<>();
+        targetCategories.add(category);
+        if (candidate.getCategoryIds() != null && !candidate.getCategoryIds().isEmpty()) {
+            targetCategories.addAll(categoryRepository.findAllById(candidate.getCategoryIds()));
+        }
+
+        Optional<Book> existing = bookRepository.findByIsbn(isbn);
+        if (existing.isPresent()) {
+            Book book = existing.get();
+            boolean alreadyInCategory = book.getCategories().stream()
+                    .anyMatch(existingCategory -> categoryId.equals(existingCategory.getId()));
+            if (alreadyInCategory) {
+                return false;
+            }
+            book.getCategories().addAll(targetCategories);
+            bookRepository.save(book);
+            return true;
+        }
+
+        Book book = new Book();
+        book.setTitle(truncate(candidate.getTitle(), 255));
+        book.setAuthor(truncate(candidate.getAuthor(), 255));
+        book.setIsbn(isbn);
+        book.setPrice(defaultPriceIfMissing(candidate.getPrice(), candidate.getTitle()));
+        book.setDescription(truncate(candidate.getDescription(), 255));
+        book.setCoverImage(candidate.getCoverImage());
+        book.setStock(20);
+        book.setCategories(targetCategories);
+        bookRepository.save(book);
+        return true;
+    }
+
+    private Set<Long> mapGoogleCategoryIds(JsonNode googleCategories, List<Category> categories) {
+        Set<Long> ids = new HashSet<>();
+        if (!googleCategories.isArray() || googleCategories.isEmpty()) {
+            return ids;
+        }
+        StringBuilder rawBuilder = new StringBuilder();
+        for (JsonNode node : googleCategories) {
+            rawBuilder.append(' ').append(node.asText("").toLowerCase());
+        }
+        String raw = rawBuilder.toString();
+
+        for (Category cat : categories) {
+            String name = cat.getName() == null ? "" : cat.getName().toLowerCase();
+            if (name.contains("văn học") && matchesAny(raw, "fiction", "literature", "novel")) {
+                ids.add(cat.getId());
+            } else if (name.contains("phát triển") && matchesAny(raw, "self-help", "success")) {
+                ids.add(cat.getId());
+            } else if (name.contains("kinh tế") && matchesAny(raw, "business", "economic")) {
+                ids.add(cat.getId());
+            } else if (name.contains("thiếu nhi") && matchesAny(raw, "juvenile", "children")) {
+                ids.add(cat.getId());
+            } else if (name.contains("lịch sử") && matchesAny(raw, "history", "philosophy")) {
+                ids.add(cat.getId());
+            } else if (name.contains("nghệ thuật") && matchesAny(raw, "art", "design", "music")) {
+                ids.add(cat.getId());
+            } else if (name.contains("khoa học")
+                    && matchesAny(raw, "science", "computer", "technology")) {
+                ids.add(cat.getId());
+            } else if (name.contains("tâm lý") && matchesAny(raw, "psychology", "mental")) {
+                ids.add(cat.getId());
+            }
+        }
+        return ids;
+    }
+
+    private boolean matchesAny(String text, String... keywords) {
+        for (String keyword : keywords) {
+            if (text.contains(keyword)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private BigDecimal defaultPriceIfMissing(BigDecimal price, String title) {
+        if (price != null && price.compareTo(BigDecimal.ZERO) > 0) {
+            return price;
+        }
+        String seed = title == null ? "nookbook" : title.trim().toLowerCase();
+        int step = Math.floorMod(seed.hashCode(), 24);
+        long vnd = 65_000L + step * 5_000L;
+        return BigDecimal.valueOf(vnd);
     }
 
     private List<String> vietnameseAuthorsForCategory(Long categoryId) {

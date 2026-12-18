@@ -235,9 +235,34 @@ class ApiBookRepository implements BookRepository {
       .map((e) => Book.fromJson(e as Map<String, dynamic>))
       .toList();
 
+  // @override
+  // Future<List<Book>> getBooks() async {
+  //   final res = await _dio.get('/books');
+  //   return _parseBooks(res.data);
+  // }
+
+  // @override
+  // Future<Book> getBook(int id) async {
+  //   final res = await _dio.get('/books/$id');
+  //   return Book.fromJson(res.data as Map<String, dynamic>);
+  // }
+
+  // @override
+  // Future<List<Book>> search(String query) async {
+  //   final trimmedQuery = query.trim();
+  //   if (trimmedQuery.isEmpty) return const [];
+  //   final res = await _dio.get(
+  //     '/books/search',
+  //     queryParameters: {'q': trimmedQuery, 'size': 10},
+  //   );
+  //   return _parseBooks(res.data);
+  // }
   @override
   Future<List<Book>> getBooks() async {
-    final res = await _dio.get('/books');
+    final res = await _dio.get(
+      '/books',
+      queryParameters: {'size': 1000},
+    );
     return _parseBooks(res.data);
   }
 
@@ -253,7 +278,7 @@ class ApiBookRepository implements BookRepository {
     if (trimmedQuery.isEmpty) return const [];
     final res = await _dio.get(
       '/books/search',
-      queryParameters: {'q': trimmedQuery, 'size': 10},
+      queryParameters: {'q': trimmedQuery, 'size': 50},
     );
     return _parseBooks(res.data);
   }
