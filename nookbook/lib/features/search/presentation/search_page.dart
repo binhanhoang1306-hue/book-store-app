@@ -42,14 +42,22 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   void _run(String q) {
     _debounce?.cancel();
     final trimmedQuery = q.trim();
+    if (trimmedQuery == _query) return;
     _controller.text = q;
-    _controller.selection = TextSelection.collapsed(offset: q.length);
+    if (_controller.selection.baseOffset < 0) {
+      _controller.selection = TextSelection.collapsed(offset: q.length);
+    }
     setState(() => _query = trimmedQuery);
   }
 
   void _onChanged(String q) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 350), () {
+    final trimmed = q.trim();
+    if (trimmed.isEmpty) {
+      _run('');
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 500), () {
       if (mounted) _run(q);
     });
   }

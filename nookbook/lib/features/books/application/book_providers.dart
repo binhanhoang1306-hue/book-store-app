@@ -1,14 +1,54 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nookbook/core/config/app_config.dart';
 import 'package:nookbook/core/network/api_client.dart';
 import 'package:nookbook/features/books/data/book_repository.dart';
 import 'package:nookbook/features/books/domain/book.dart';
 import 'package:nookbook/features/books/domain/book_category.dart';
+import 'package:nookbook/features/books/domain/paginated_books.dart';
 
 final bookRepositoryProvider = Provider<BookRepository>((ref) {
   if (AppConfig.useMock) return MockBookRepository();
   return ApiBookRepository(ref.watch(dioProvider));
 });
+
+class PaginatedBooksNotifier extends StateNotifier<AsyncValue<PaginatedBooks>> {
+  final BookRepository _repo;
+  final int? _categoryId;
+
+  PaginatedBooksNotifier(this._repo, this._categoryId) : super(const AsyncValue.loading()) {
+    _fetchPage(0);
+  }
+
+  Future<void> _fetchPage(int page) async {
+    state = const AsyncValue.loading();
+    try {
+      final res = _categoryId == null
+          ? await _repo.getBooksPaginated(page: page)
+          : await _repo.getBooksByCategoryPaginated(_categoryId, page: page);
+      
+      final bool hasReachedMax = res.last || res.content.isEmpty;
+
+      state = AsyncValue.data(PaginatedBooks(
+        content: res.content,
+        totalElements: res.totalElements,
+        totalPages: res.totalPages,
+        number: res.number,
+        last: hasReachedMax,
+      ));
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  void goToPage(int page) {
+    _fetchPage(page);
+  }
+}
+
+final paginatedBooksProvider = StateNotifierProvider.family<PaginatedBooksNotifier, AsyncValue<PaginatedBooks>, int?>(
+  (ref, categoryId) => PaginatedBooksNotifier(ref.watch(bookRepositoryProvider), categoryId),
+);
 
 final booksProvider = FutureProvider<List<Book>>(
   (ref) => ref.watch(bookRepositoryProvider).getBooks(),
@@ -48,13 +88,18 @@ final booksByCategoryProvider = FutureProvider.family<List<Book>, int?>(
   },
 );
 
-final searchResultsProvider = FutureProvider.family<List<Book>, String>(
-  (ref, query) => ref.watch(bookRepositoryProvider).search(query),
-);
+// ...
+final searchResultsProvider = FutureProvider.family<List<Book>, String>((ref, query) {
+  final cancelToken = CancelToken();
+  ref.onDispose(cancelToken.cancel);
+  return ref.watch(bookRepositoryProvider).search(query, cancelToken: cancelToken);
+});
 
-final externalSearchResultsProvider = FutureProvider.family<List<Book>, String>(
-  (ref, query) => ref.watch(bookRepositoryProvider).searchExternal(query),
-);
+final externalSearchResultsProvider = FutureProvider.family<List<Book>, String>((ref, query) {
+  final cancelToken = CancelToken();
+  ref.onDispose(cancelToken.cancel);
+  return ref.watch(bookRepositoryProvider).searchExternal(query, cancelToken: cancelToken);
+});
 
 /// Số đầu sách theo từng thể loại, đếm từ danh sách sách đã tải
 /// (backend chưa trả sẵn bookCount).

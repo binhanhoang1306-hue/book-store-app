@@ -1,3 +1,4 @@
+import 'package:nookbook/features/books/domain/paginated_books.dart';
 import 'package:dio/dio.dart';
 import 'package:nookbook/core/network/json_utils.dart';
 import 'package:nookbook/features/books/domain/book.dart';
@@ -7,9 +8,10 @@ import 'package:nookbook/features/books/domain/category_import_result.dart';
 /// Giao diện (UI) chỉ biết lớp này, không biết dữ liệu đến từ mock hay API.
 abstract class BookRepository {
   Future<List<Book>> getBooks();
+  Future<PaginatedBooks> getBooksPaginated({int page = 0, int size = 20});
   Future<Book> getBook(int id);
-  Future<List<Book>> search(String query);
-  Future<List<Book>> searchExternal(String query);
+  Future<List<Book>> search(String query, {CancelToken? cancelToken});
+  Future<List<Book>> searchExternal(String query, {CancelToken? cancelToken});
   Future<Book> importExternalBook(String isbn);
   Future<CategoryImportResult> importCategoryBooks(
     int categoryId, {
@@ -17,6 +19,7 @@ abstract class BookRepository {
   });
   Future<List<BookCategory>> getCategories();
   Future<List<Book>> getBooksByCategory(int categoryId);
+  Future<PaginatedBooks> getBooksByCategoryPaginated(int categoryId, {int page = 0, int size = 20});
   Future<List<Book>> getNewArrivals();
   Future<List<Book>> getRecommended();
 
@@ -128,6 +131,23 @@ class MockBookRepository implements BookRepository {
   Future<List<Book>> getBooks() => _delay(List<Book>.of(_books));
 
   @override
+  Future<PaginatedBooks> getBooksPaginated({int page = 0, int size = 20}) {
+    final start = page * size;
+    final end = start + size;
+    final content = start >= _books.length
+        ? <Book>[]
+        : _books.sublist(start, end > _books.length ? _books.length : end);
+    final totalPages = (_books.length / size).ceil();
+    return _delay(PaginatedBooks(
+      content: content,
+      totalElements: _books.length,
+      totalPages: totalPages,
+      number: page,
+      last: page >= totalPages - 1,
+    ));
+  }
+
+  @override
   Future<Book> getBook(int id) {
     final b = byId(id);
     if (b == null) throw Exception('Không tìm thấy sách');
@@ -135,11 +155,11 @@ class MockBookRepository implements BookRepository {
   }
 
   @override
-  Future<List<Book>> search(String query) =>
+  Future<List<Book>> search(String query, {CancelToken? cancelToken}) =>
       _delay(_books.where((b) => _matches(b, query)).toList());
 
   @override
-  Future<List<Book>> searchExternal(String query) => _delay(const []);
+  Future<List<Book>> searchExternal(String query, {CancelToken? cancelToken}) => _delay(const []);
 
   @override
   Future<Book> importExternalBook(String isbn) =>
@@ -159,6 +179,24 @@ class MockBookRepository implements BookRepository {
   @override
   Future<List<Book>> getBooksByCategory(int categoryId) =>
       _delay(_books.where((b) => b.categoryIds.contains(categoryId)).toList());
+
+  @override
+  Future<PaginatedBooks> getBooksByCategoryPaginated(int categoryId, {int page = 0, int size = 20}) {
+    final filtered = _books.where((b) => b.categoryIds.contains(categoryId)).toList();
+    final start = page * size;
+    final end = start + size;
+    final content = start >= filtered.length
+        ? <Book>[]
+        : filtered.sublist(start, end > filtered.length ? filtered.length : end);
+    final totalPages = (filtered.length / size).ceil();
+    return _delay(PaginatedBooks(
+      content: content,
+      totalElements: filtered.length,
+      totalPages: totalPages,
+      number: page,
+      last: page >= totalPages - 1,
+    ));
+  }
 
   @override
   Future<List<Book>> getNewArrivals() =>
@@ -267,28 +305,39 @@ class ApiBookRepository implements BookRepository {
   }
 
   @override
+  Future<PaginatedBooks> getBooksPaginated({int page = 0, int size = 20}) async {
+    final res = await _dio.get(
+      '/books',
+      queryParameters: {'page': page, 'size': size},
+    );
+    return PaginatedBooks.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  @override
   Future<Book> getBook(int id) async {
     final res = await _dio.get('/books/$id');
     return Book.fromJson(res.data as Map<String, dynamic>);
   }
 
   @override
-  Future<List<Book>> search(String query) async {
+  Future<List<Book>> search(String query, {CancelToken? cancelToken}) async {
     final trimmedQuery = query.trim();
     if (trimmedQuery.isEmpty) return const [];
     final res = await _dio.get(
       '/books/search',
       queryParameters: {'q': trimmedQuery, 'size': 50},
+      cancelToken: cancelToken,
     );
     return _parseBooks(res.data);
   }
 
   @override
-  Future<List<Book>> searchExternal(String query) async {
+  Future<List<Book>> searchExternal(String query, {CancelToken? cancelToken}) async {
     try {
       final res = await _dio.get(
         '/books/external/search',
         queryParameters: {'q': query, 'limit': 10},
+        cancelToken: cancelToken,
       );
       return _parseBooks(res.data);
     } catch (_) {
@@ -331,8 +380,17 @@ class ApiBookRepository implements BookRepository {
 
   @override
   Future<List<Book>> getBooksByCategory(int categoryId) async {
-    final res = await _dio.get('/categories/$categoryId/books');
+    final res = await _dio.get('/categories/$categoryId/books', queryParameters: {'size': 1000});
     return _parseBooks(res.data);
+  }
+
+  @override
+  Future<PaginatedBooks> getBooksByCategoryPaginated(int categoryId, {int page = 0, int size = 20}) async {
+    final res = await _dio.get(
+      '/categories/$categoryId/books',
+      queryParameters: {'page': page, 'size': size},
+    );
+    return PaginatedBooks.fromJson(res.data as Map<String, dynamic>);
   }
 
   @override

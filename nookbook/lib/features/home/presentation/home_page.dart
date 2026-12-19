@@ -13,17 +13,33 @@ import 'package:nookbook/features/favorites/application/favorites_providers.dart
 import 'package:nookbook/features/notifications/application/notification_providers.dart';
 import 'package:nookbook/theme/app_colors.dart';
 import 'package:nookbook/theme/app_text_styles.dart';
-import 'package:nookbook/widgets/loading_view.dart';
 import 'package:nookbook/widgets/search_bar_field.dart';
 import 'package:nookbook/widgets/section_header.dart';
 
-/// Màn 01 "Trang chủ" (và màn 40 "Đang tải nội dung" khi dữ liệu chưa về).
-class HomePage extends ConsumerWidget {
+class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final books = ref.watch(booksProvider);
+  ConsumerState<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends ConsumerState<HomePage> {
+  final _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final paginated = ref.watch(paginatedBooksProvider(null));
     final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
     final favoriteIds = ref.watch(favoritesProvider);
     final categories =
@@ -32,87 +48,91 @@ class HomePage extends ConsumerWidget {
 
     return Scaffold(
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: paginated.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => ErrorView(
+            message: errorMessage(e),
+            onRetry: () => ref.invalidate(paginatedBooksProvider(null)),
+          ),
+          data: (data) {
+            final list = data.content;
+            return ListView(
+              controller: _scrollController,
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Chào buổi sáng',
-                      style: AppTextStyles.bodySmall(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    Text('NookBook', style: AppTextStyles.displaySmall()),
-                  ],
-                ),
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    IconButton(
-                      onPressed: () => ref
-                          .read(themeModeProvider.notifier)
-                          .state = isDark ? ThemeMode.light : ThemeMode.dark,
-                      icon: Icon(
-                        isDark
-                            ? Icons.light_mode_outlined
-                            : Icons.nightlight_outlined,
-                        size: 21,
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Chào buổi sáng',
+                          style: AppTextStyles.bodySmall(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        Text('NookBook', style: AppTextStyles.displaySmall()),
+                      ],
                     ),
-                    IconButton(
-                      onPressed: () => context.push(AppRoutes.notifications),
-                      icon: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          const Icon(Icons.notifications_none),
-                          if (unread > 0)
-                            Positioned(
-                              right: -1,
-                              top: -1,
-                              child: Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.primary,
-                                  shape: BoxShape.circle,
+                    Row(
+                      children: [
+                        IconButton(
+                          onPressed: () {
+                            final current = ref.read(themeModeProvider);
+                            ref.read(themeModeProvider.notifier).setThemeMode(
+                                current == ThemeMode.dark
+                                    ? ThemeMode.light
+                                    : ThemeMode.dark);
+                          },
+                          icon: Icon(
+                            isDark
+                                ? Icons.light_mode_outlined
+                                : Icons.nightlight_outlined,
+                            size: 21,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => context.push(AppRoutes.notifications),
+                          icon: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              const Icon(Icons.notifications_none),
+                              if (unread > 0)
+                                Positioned(
+                                  right: -1,
+                                  top: -1,
+                                  child: Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.primary,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => context.go(AppRoutes.account),
-                      child: const CircleAvatar(
-                        radius: 16,
-                        backgroundColor: AppColors.textPrimary,
-                        child: Icon(Icons.person, color: Colors.white, size: 18),
-                      ),
+                            ],
+                          ),
+                        ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => context.go(AppRoutes.account),
+                          child: const CircleAvatar(
+                            radius: 16,
+                            backgroundColor: AppColors.textPrimary,
+                            child: Icon(Icons.person, color: Colors.white, size: 18),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SearchBarField(
-              readOnly: true,
-              onTap: () => context.push(AppRoutes.search),
-            ),
-            const SizedBox(height: 20),
-            ...books.when<List<Widget>>(
-              loading: () => const [LoadingView()],
-              error: (e, _) => [
-                ErrorView(
-                  message: errorMessage(e),
-                  onRetry: () => ref.invalidate(booksProvider),
+                const SizedBox(height: 16),
+                SearchBarField(
+                  readOnly: true,
+                  onTap: () => context.push(AppRoutes.search),
                 ),
-              ],
-              data: (list) => [
+                const SizedBox(height: 20),
                 const _ClubBanner(),
                 const SizedBox(height: 20),
                 _QuickCategories(categories: categories),
@@ -122,7 +142,7 @@ class HomePage extends ConsumerWidget {
                   onAction: () => context.go(AppRoutes.categoryBooks),
                 ),
                 const SizedBox(height: 12),
-                BookGrid(books: list.take(4).toList()),
+                BookGrid(books: list.take(12).toList()),
                 if (list.any((book) => favoriteIds.contains(book.id))) ...[
                   const SizedBox(height: 28),
                   SectionHeader(
@@ -133,13 +153,13 @@ class HomePage extends ConsumerWidget {
                   BookGrid(
                     books: list
                         .where((book) => favoriteIds.contains(book.id))
-                        .take(4)
+                        .take(12)
                         .toList(),
                   ),
                 ],
               ],
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

@@ -30,10 +30,31 @@ class BookListPage extends ConsumerStatefulWidget {
 class _BookListPageState extends ConsumerState<BookListPage> {
   BookFilter _filter = const BookFilter();
   BookSort _sort = BookSort.recommended;
+  final _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+  }
+
+  @override
+  void didUpdateWidget(covariant BookListPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.categoryId != widget.categoryId) {
+      ref.invalidate(paginatedBooksProvider(oldWidget.categoryId));
+      ref.read(paginatedBooksProvider(widget.categoryId).notifier).goToPage(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final books = ref.watch(booksByCategoryProvider(widget.categoryId));
+    final books = ref.watch(paginatedBooksProvider(widget.categoryId));
     final categories =
         ref.watch(categoriesProvider).valueOrNull ?? const <BookCategory>[];
 
@@ -51,11 +72,13 @@ class _BookListPageState extends ConsumerState<BookListPage> {
         error: (e, _) => ErrorView(
           message: errorMessage(e),
           onRetry: () =>
-              ref.invalidate(booksByCategoryProvider(widget.categoryId)),
+              ref.invalidate(paginatedBooksProvider(widget.categoryId)),
         ),
-        data: (all) {
+        data: (paginated) {
+          final all = paginated.content;
           final list = applyBookFilter(all, _filter, _sort);
           return ListView(
+            controller: _scrollController,
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             children: [
               SearchBarField(
@@ -95,7 +118,7 @@ class _BookListPageState extends ConsumerState<BookListPage> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Khám phá ${list.length} cuốn sách dành cho bạn',
+                'Khám phá ${paginated.totalElements} cuốn sách dành cho bạn',
                 style: AppTextStyles.bodySmall(),
               ),
               const SizedBox(height: 16),
@@ -106,7 +129,46 @@ class _BookListPageState extends ConsumerState<BookListPage> {
                   message: 'Thử nới bộ lọc hoặc chọn thể loại khác nhé.',
                 )
               else
-                BookGrid(books: list),
+                Column(
+                  children: [
+                    BookGrid(books: list),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.chevron_left),
+                          onPressed: paginated.number > 0
+                              ? () {
+                                  ref
+                                      .read(paginatedBooksProvider(widget.categoryId)
+                                          .notifier)
+                                      .goToPage(paginated.number - 1);
+                                  _scrollController.animateTo(0,
+                                      duration: const Duration(milliseconds: 300),
+                                      curve: Curves.easeOut);
+                                }
+                              : null,
+                        ),
+                        Text('Trang ${paginated.number + 1} / ${paginated.totalPages}'),
+                        IconButton(
+                          icon: const Icon(Icons.chevron_right),
+                          onPressed: !paginated.last
+                              ? () {
+                                  ref
+                                      .read(paginatedBooksProvider(widget.categoryId)
+                                          .notifier)
+                                      .goToPage(paginated.number + 1);
+                                  _scrollController.animateTo(0,
+                                      duration: const Duration(milliseconds: 300),
+                                      curve: Curves.easeOut);
+                                }
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
             ],
           );
         },
