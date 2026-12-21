@@ -32,27 +32,47 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
 @Slf4j
 @RequiredArgsConstructor
 @Service
 public class UserServiceImpl implements UserService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String EMAILJS_URL = "https://api.emailjs.com/api/v1.0/email/send";
+
+    private final RestTemplate restTemplate = new RestTemplate();
 
     @Value("${spring.mail.username:}")
     private String mailFrom;
+
+    @Value("${emailjs.service-id:}")
+    private String emailJsServiceId;
+
+    @Value("${emailjs.template-id:}")
+    private String emailJsTemplateId;
+
+    @Value("${emailjs.public-key:}")
+    private String emailJsPublicKey;
+
+    @Value("${emailjs.private-key:}")
+    private String emailJsPrivateKey;
 
     private final UserRepository userRepository;
     private final UserMapper userMapper;
@@ -194,31 +214,11 @@ public class UserServiceImpl implements UserService {
         );
         passwordResetTokenRepository.save(resetToken);
 
-        mailSender.ifPresent(sender -> {
-            if (sender instanceof JavaMailSenderImpl impl
-                    && (impl.getHost() == null || impl.getHost().isBlank())) {
-                log.warn("Bỏ qua gửi email đặt lại mật khẩu vì chưa cấu hình SPRING_MAIL_HOST");
-                return;
-            }
-            try {
-                SimpleMailMessage message = new SimpleMailMessage();
-                if (mailFrom != null && !mailFrom.isBlank()) {
-                    message.setFrom(mailFrom.trim());
-                } else if (sender instanceof JavaMailSenderImpl impl
-                        && impl.getUsername() != null
-                        && !impl.getUsername().isBlank()) {
-                    message.setFrom(impl.getUsername().trim());
-                }
-                message.setTo(user.getEmail()); 
-                message.setSubject("NookBook - Đặt lại mật khẩu");
-                message.setText("Xin chào,\n\nMã xác nhận đặt lại mật khẩu của bạn là: "
-                        + token + "\nMã có hiệu lực trong 15 phút.\n\nTrân trọng,\nNookBook");
-                sender.send(message);
-            } catch (Exception e) {
-                log.warn("Không thể gửi email đặt lại mật khẩu tới {}: {}",
-                        user.getEmail(), e.getMessage());
-            }
-        });
+        if (isEmailJsConfigured()) {
+            sendResetCodeViaEmailJs(user, token);
+        } else {
+            sendResetCodeViaSmtp(user, token);
+        }
     }
 
     @Transactional
@@ -264,6 +264,69 @@ public class UserServiceImpl implements UserService {
             throw new IllegalArgumentException("Mã xác nhận đã hết hạn");
         }
         return resetToken;
+    }
+
+    private boolean isEmailJsConfigured() {
+        return !emailJsServiceId.isBlank()
+                && !emailJsTemplateId.isBlank()
+                && !emailJsPublicKey.isBlank()
+                && !emailJsPrivateKey.isBlank();
+    }
+
+    private void sendResetCodeViaEmailJs(User user, String token) {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+
+            Map<String, Object> templateParams = Map.of(
+                    "to_email", user.getEmail(),
+                    "name", user.getFirstName() != null ? user.getFirstName() : "bạn",
+                    "otp", token,
+                    "subject", "NookBook - Đặt lại mật khẩu"
+            );
+
+            Map<String, Object> body = Map.of(
+                    "service_id", emailJsServiceId.trim(),
+                    "template_id", emailJsTemplateId.trim(),
+                    "user_id", emailJsPublicKey.trim(),
+                    "accessToken", emailJsPrivateKey.trim(),
+                    "template_params", templateParams
+            );
+            var request = new HttpEntity<>(body, headers);
+            restTemplate.postForEntity(EMAILJS_URL, request, String.class);
+            log.info("Đã gửi email đặt lại mật khẩu qua EmailJS tới {}", user.getEmail());
+        } catch (Exception e) {
+            log.warn("Không thể gửi email đặt lại mật khẩu qua EmailJS tới {}: {}",
+                    user.getEmail(), e.getMessage());
+        }
+    }
+
+    private void sendResetCodeViaSmtp(User user, String token) {
+        mailSender.ifPresent(sender -> {
+            if (sender instanceof JavaMailSenderImpl impl
+                    && (impl.getHost() == null || impl.getHost().isBlank())) {
+                log.warn("Bỏ qua gửi email đặt lại mật khẩu vì chưa cấu hình SPRING_MAIL_HOST");
+                return;
+            }
+            try {
+                SimpleMailMessage message = new SimpleMailMessage();
+                if (mailFrom != null && !mailFrom.isBlank()) {
+                    message.setFrom(mailFrom.trim());
+                } else if (sender instanceof JavaMailSenderImpl impl
+                        && impl.getUsername() != null
+                        && !impl.getUsername().isBlank()) {
+                    message.setFrom(impl.getUsername().trim());
+                }
+                message.setTo(user.getEmail());
+                message.setSubject("NookBook - Đặt lại mật khẩu");
+                message.setText("Xin chào,\n\nMã xác nhận đặt lại mật khẩu của bạn là: "
+                        + token + "\nMã có hiệu lực trong 15 phút.\n\nTrân trọng,\nNookBook");
+                sender.send(message);
+            } catch (Exception e) {
+                log.warn("Không thể gửi email đặt lại mật khẩu tới {}: {}",
+                        user.getEmail(), e.getMessage());
+            }
+        });
     }
 
     @Transactional
