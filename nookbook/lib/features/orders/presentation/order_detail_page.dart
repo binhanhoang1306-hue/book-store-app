@@ -59,6 +59,10 @@ class _Body extends ConsumerWidget {
     final parts = order.addressParts;
     final fee = orderShippingFee(order.total);
     final total = order.total + fee;
+    final isCancelled = order.status == OrderStatus.cancelled;
+    final isShippingOrDone = order.status == OrderStatus.shipping ||
+        order.status == OrderStatus.delivered;
+    final isDelivered = order.status == OrderStatus.delivered;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
@@ -66,14 +70,16 @@ class _Body extends ConsumerWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(orderCode(order.id), style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(orderCode(order.id),
+                style: const TextStyle(fontWeight: FontWeight.w700)),
             StatusChip(status: order.status),
           ],
         ),
         const SizedBox(height: 4),
         Text(
           [
-            if (order.orderDate != null) 'Đặt ngày ${formatDate(order.orderDate!)}',
+            if (order.orderDate != null)
+              'Đặt ngày ${formatDate(order.orderDate!)}',
             if (method != null) method.title,
           ].join(' · '),
           style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
@@ -89,20 +95,27 @@ class _Body extends ConsumerWidget {
                 label: OrderStatus.processing.label,
                 note: 'Đã xác nhận',
                 done: true,
+                lineActive: isShippingOrDone,
                 last: false,
               ),
               _TimelineStep(
                 label: OrderStatus.shipping.label,
                 note: 'Đang vận chuyển',
-                done: order.status != OrderStatus.processing,
+                done: isShippingOrDone,
+                lineActive: isDelivered,
                 last: false,
               ),
               _TimelineStep(
-                label: OrderStatus.delivered.label,
-                note: order.status == OrderStatus.delivered
-                    ? 'Đã giao thành công'
-                    : 'Dự kiến trong vài ngày tới',
-                done: order.status == OrderStatus.delivered,
+                label: isCancelled
+                    ? OrderStatus.cancelled.label
+                    : OrderStatus.delivered.label,
+                note: isCancelled
+                    ? 'Đơn hàng đã bị hủy'
+                    : isDelivered
+                        ? 'Đã giao thành công'
+                        : 'Dự kiến trong vài ngày tới',
+                done: isDelivered,
+                cancelled: isCancelled,
                 last: true,
               ),
             ],
@@ -115,7 +128,8 @@ class _Body extends ConsumerWidget {
             children: [
               const Row(
                 children: [
-                  Icon(Icons.location_on_outlined, color: AppColors.primary, size: 20),
+                  Icon(Icons.location_on_outlined,
+                      color: AppColors.primary, size: 20),
                   SizedBox(width: 8),
                   Text('Địa chỉ nhận hàng',
                       style: TextStyle(fontWeight: FontWeight.w700)),
@@ -124,12 +138,15 @@ class _Body extends ConsumerWidget {
               const SizedBox(height: 10),
               if (parts.name.isNotEmpty)
                 Text(
-                  [parts.name, parts.phone].where((e) => e.isNotEmpty).join(' · '),
+                  [parts.name, parts.phone]
+                      .where((e) => e.isNotEmpty)
+                      .join(' · '),
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               const SizedBox(height: 4),
               Text(parts.address,
-                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                  style: const TextStyle(
+                      color: AppColors.textSecondary, fontSize: 13)),
             ],
           ),
         ),
@@ -148,7 +165,8 @@ class _Body extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const Text('Tổng cộng',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
                   Text(formatPrice(total),
                       style: theme.textTheme.headlineSmall
                           ?.copyWith(color: AppColors.primary)),
@@ -180,7 +198,8 @@ class _Body extends ConsumerWidget {
                   method == PaymentMethod.cod
                       ? 'Vui lòng chuẩn bị ${formatPrice(total)} khi nhận sách.'
                       : 'NookBook sẽ xác nhận sau khi kiểm tra giao dịch.',
-                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                  style: const TextStyle(
+                      color: AppColors.textSecondary, fontSize: 12),
                 ),
               ],
             ),
@@ -196,8 +215,9 @@ class _Body extends ConsumerWidget {
               final ok = await showConfirmDialog(
                 context,
                 icon: Icons.cancel_outlined,
-                title: 'Hủy đơn hàng #${orderCode(order.id)}?',
-                message: 'Đơn hàng sẽ bị hủy và số lượng sách sẽ được hoàn lại vào kho.',
+                title: 'Hủy đơn hàng ${orderCode(order.id)}?',
+                message:
+                    'Đơn hàng sẽ bị hủy và số lượng sách sẽ được hoàn lại vào kho.',
                 confirmLabel: 'Xác nhận hủy',
                 destructive: true,
               );
@@ -209,7 +229,8 @@ class _Body extends ConsumerWidget {
                 if (context.mounted) {
                   AppToast.success(context,
                       title: 'Đã hủy đơn hàng',
-                      message: 'Đơn hàng #${orderCode(order.id)} đã được hủy thành công.');
+                      message:
+                          'Đơn hàng ${orderCode(order.id)} đã được hủy thành công.');
                 }
               } catch (e) {
                 if (context.mounted) {
@@ -226,7 +247,8 @@ class _Body extends ConsumerWidget {
         OutlinedButton.icon(
           onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('Hỗ trợ: liên hệ cửa hàng NookBook để được giúp đỡ.')),
+                content:
+                    Text('Hỗ trợ: liên hệ cửa hàng NookBook để được giúp đỡ.')),
           ),
           icon: const Icon(Icons.chat_bubble_outline, size: 18),
           label: const Text('Liên hệ hỗ trợ'),
@@ -302,30 +324,47 @@ class _TimelineStep extends StatelessWidget {
     required this.note,
     required this.done,
     required this.last,
+    this.cancelled = false,
+    this.lineActive = false,
   });
 
   final String label;
   final String note;
   final bool done;
   final bool last;
+  final bool cancelled;
+  final bool lineActive;
 
   @override
   Widget build(BuildContext context) {
+    final iconData = cancelled
+        ? Icons.cancel_outlined
+        : done
+            ? Icons.check_circle_outline
+            : Icons.circle_outlined;
+    final iconColor = cancelled
+        ? AppColors.danger
+        : done
+            ? AppColors.success
+            : AppColors.textSecondary;
+    final labelColor = cancelled
+        ? AppColors.danger
+        : done
+            ? AppColors.textPrimary
+            : AppColors.textSecondary;
+
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Column(
             children: [
-              Icon(
-                done ? Icons.check_circle_outline : Icons.circle_outlined,
-                color: done ? AppColors.success : AppColors.textSecondary,
-              ),
+              Icon(iconData, color: iconColor),
               if (!last)
                 Expanded(
                   child: Container(
                     width: 2,
-                    color: done ? AppColors.success : AppColors.border,
+                    color: lineActive ? AppColors.success : AppColors.border,
                   ),
                 ),
             ],
@@ -340,7 +379,7 @@ class _TimelineStep extends StatelessWidget {
                   Text(label,
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: done ? AppColors.textPrimary : AppColors.textSecondary,
+                        color: labelColor,
                       )),
                   Text(note,
                       style: const TextStyle(

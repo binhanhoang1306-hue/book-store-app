@@ -15,7 +15,9 @@ class AppConfig {
   static const bool useMock =
       bool.fromEnvironment('USE_MOCK', defaultValue: false);
 
-  static const String _overrideBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const String _overrideBaseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: 'https://book-store-app-saws.onrender.com/api',);
   static const String facebookAppId = String.fromEnvironment('FACEBOOK_APP_ID');
   static bool get hasFacebookAppId => RegExp(r'^\d+$').hasMatch(facebookAppId);
 
