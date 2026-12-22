@@ -22,11 +22,16 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.CacheControl;
@@ -34,6 +39,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -68,8 +74,29 @@ public class BookController {
             new Color(0x62466D),
             new Color(0x3E666B)
     };
+    private static final int MAX_CACHED_COVERS = 150;
+    private static final int MAX_CACHED_COVER_BYTES = 512 * 1024;
+    private static final RestClient COVER_CLIENT = createCoverClient();
+    private static final Map<String, CachedCover> COVER_CACHE = Collections.synchronizedMap(
+            new LinkedHashMap<>(MAX_CACHED_COVERS, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, CachedCover> eldest) {
+                    return size() > MAX_CACHED_COVERS;
+                }
+            }
+    );
 
     private final BookService bookService;
+
+    private record CachedCover(byte[] bytes, MediaType contentType) {
+    }
+
+    private static RestClient createCoverClient() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(4));
+        factory.setReadTimeout(Duration.ofSeconds(6));
+        return RestClient.builder().requestFactory(factory).build();
+    }
 
     @GetMapping(value = "/covers/proxy")
     public ResponseEntity<byte[]> proxyCover(@RequestParam("url") String url) {
@@ -85,10 +112,18 @@ public class BookController {
             return ResponseEntity.badRequest().build();
         }
 
+        CachedCover cached = COVER_CACHE.get(url);
+        if (cached != null) {
+            return ResponseEntity.ok()
+                    .contentType(cached.contentType())
+                    .cacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePublic())
+                    .body(cached.bytes());
+        }
+
         URI current = source;
         try {
             for (int redirects = 0; redirects <= 5; redirects++) {
-                ResponseEntity<byte[]> upstream = RestClient.create().get()
+                ResponseEntity<byte[]> upstream = COVER_CLIENT.get()
                         .uri(current)
                         .retrieve()
                         .toEntity(byte[].class);
@@ -114,9 +149,12 @@ public class BookController {
                 if (contentType == null || !"image".equals(contentType.getType())) {
                     contentType = imageType(bytes);
                 }
+                if (bytes.length <= MAX_CACHED_COVER_BYTES) {
+                    COVER_CACHE.put(url, new CachedCover(bytes, contentType));
+                }
                 return ResponseEntity.ok()
                         .contentType(contentType)
-                        .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(7)))
+                        .cacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePublic())
                         .body(bytes);
             }
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY).build();
@@ -137,7 +175,7 @@ public class BookController {
         BookDto book = bookService.findById(id);
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_PNG)
-                .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(30)))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(30)))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "inline; filename=\"book-cover-" + id + ".png\"")
                 .body(generateCover(book));
@@ -352,8 +390,8 @@ public class BookController {
             return List.of();
         }
         return bookService.search(new BookSearchParametersDto(
-                q, null, null, null, null, null), 
-                Pageable.unpaged()).content();
+                q, null, null, null, null, null),
+                PageRequest.of(0, 10)).content();
     }
 
     @Operation(summary = "Update book by id",
