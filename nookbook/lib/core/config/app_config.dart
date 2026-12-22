@@ -39,6 +39,6 @@ class AppConfig {
 
   /// Thông tin tài khoản nhận chuyển khoản (minh họa, đổi thành tài khoản thật).
   static const String bankName = 'Techcombank';
-  static const String bankAccountName = 'KD';
-  static const String bankAccountNumber = '6684462402';
+  static const String bankAccountName = 'HKD NookBook';
+  static const String bankAccountNumber = '12345678';
 }

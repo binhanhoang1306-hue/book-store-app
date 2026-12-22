@@ -3,15 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nookbook/core/network/api_error.dart';
 import 'package:nookbook/core/router/app_routes.dart';
-import 'package:nookbook/theme/app_colors.dart';
-import 'package:nookbook/theme/app_text_styles.dart';
-import 'package:nookbook/widgets/empty_state.dart';
-import 'package:nookbook/widgets/price_text.dart';
 import 'package:nookbook/core/utils/formatters.dart';
+import 'package:nookbook/core/widgets/app_toast.dart';
+import 'package:nookbook/core/widgets/confirm_dialog.dart';
 import 'package:nookbook/core/widgets/error_view.dart';
 import 'package:nookbook/core/widgets/status_chip.dart';
 import 'package:nookbook/features/orders/application/order_providers.dart';
 import 'package:nookbook/features/orders/domain/order.dart';
+import 'package:nookbook/theme/app_colors.dart';
+import 'package:nookbook/theme/app_text_styles.dart';
+import 'package:nookbook/widgets/empty_state.dart';
+import 'package:nookbook/widgets/price_text.dart';
 
 /// Lịch sử đơn hàng theo bố cục thẻ và tiến trình trong thiết kế.
 class OrdersPage extends ConsumerWidget {
@@ -46,7 +48,8 @@ class OrdersPage extends ConsumerWidget {
                       ).copyWith(fontSize: 11, letterSpacing: 1.2),
                     ),
                     const SizedBox(height: 8),
-                    Text('Lịch sử đơn hàng', style: AppTextStyles.displayLarge()),
+                    Text('Lịch sử đơn hàng',
+                        style: AppTextStyles.displayLarge()),
                     const SizedBox(height: 6),
                     Text(
                       'Theo dõi hành trình những cuốn sách đến với bạn.',
@@ -67,20 +70,54 @@ class OrdersPage extends ConsumerWidget {
   }
 }
 
-class _OrderCard extends StatefulWidget {
+class _OrderCard extends ConsumerStatefulWidget {
   const _OrderCard({required this.order});
   final Order order;
 
   @override
-  State<_OrderCard> createState() => _OrderCardState();
+  ConsumerState<_OrderCard> createState() => _OrderCardState();
 }
 
-class _OrderCardState extends State<_OrderCard> {
+class _OrderCardState extends ConsumerState<_OrderCard> {
   late bool expanded = false;
+
+  Future<void> _cancelOrder(Order order) async {
+    final ok = await showConfirmDialog(
+      context,
+      icon: Icons.cancel_outlined,
+      title: 'Hủy đơn hàng ${orderCode(order.id)}?',
+      message:
+          'Đơn hàng sẽ bị hủy và số lượng sách sẽ được hoàn lại vào kho.',
+      confirmLabel: 'Xác nhận hủy',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await ref.read(orderRepositoryProvider).cancelOrder(order.id);
+      ref.invalidate(ordersProvider);
+      ref.invalidate(orderByIdProvider(order.id));
+      if (mounted) {
+        AppToast.success(
+          context,
+          title: 'Đã hủy đơn hàng',
+          message: 'Đơn hàng ${orderCode(order.id)} đã được hủy thành công.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.error(
+          context,
+          title: 'Chưa thể hủy',
+          message: errorMessage(e),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final order = widget.order;
+    final canCancel = order.status == OrderStatus.processing;
     return InkWell(
       borderRadius: BorderRadius.circular(20),
       onTap: () => setState(() => expanded = !expanded),
@@ -136,9 +173,58 @@ class _OrderCardState extends State<_OrderCard> {
             ),
             if (expanded) ...[
               const Divider(height: 1),
+              if (order.status != OrderStatus.cancelled)
+                Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                    child: _OrderProgress(status: order.status))
+              else
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                  child: Row(
+                    children: [
+                      Icon(Icons.cancel_outlined,
+                          size: 16, color: AppColors.danger),
+                      SizedBox(width: 8),
+                      Text(
+                        'Đơn hàng này đã bị hủy.',
+                        style: TextStyle(
+                          color: AppColors.danger,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
-                  child: _OrderProgress(status: order.status)),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                child: Row(
+                  children: [
+                    if (canCancel) ...[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.danger,
+                            side: const BorderSide(color: AppColors.danger),
+                          ),
+                          onPressed: () => _cancelOrder(order),
+                          icon: const Icon(Icons.cancel_outlined, size: 16),
+                          label: const Text('Hủy đơn'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () =>
+                            context.push('${AppRoutes.orders}/${order.id}'),
+                        icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                        label: const Text('Xem chi tiết'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ],
         ),
@@ -154,16 +240,25 @@ class _StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final delivered = status == OrderStatus.delivered;
+    final cancelled = status == OrderStatus.cancelled;
+    final bgColor = delivered
+        ? AppColors.successSoft
+        : cancelled
+            ? AppColors.danger.withValues(alpha: 0.12)
+            : const Color(0xFFE3EEFC);
+    final fgColor = delivered
+        ? AppColors.success
+        : cancelled
+            ? AppColors.danger
+            : const Color(0xFF3E76B8);
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-          color: delivered ? AppColors.successSoft : const Color(0xFFE3EEFC),
-          borderRadius: BorderRadius.circular(20)),
+          color: bgColor, borderRadius: BorderRadius.circular(20)),
       child: Text(status.label,
           style: TextStyle(
-              color: delivered ? AppColors.success : const Color(0xFF3E76B8),
-              fontSize: 10,
-              fontWeight: FontWeight.w700)),
+              color: fgColor, fontSize: 10, fontWeight: FontWeight.w700)),
     );
   }
 }
