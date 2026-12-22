@@ -21,13 +21,10 @@ public interface BookRepository extends JpaRepository<Book, Long>,
     @EntityGraph(attributePaths = "categories")
     Optional<Book> findById(Long id);
 
-    @EntityGraph(attributePaths = "categories")
     Page<Book> findAll(Pageable pageable);
 
-    @EntityGraph(attributePaths = "categories")
     Page<Book> findAll(Specification<Book> spec, Pageable pageable);
 
-    @EntityGraph(attributePaths = "categories")
     @Query("SELECT b FROM Book b JOIN b.categories c WHERE c.id = :categoryId")
     Page<Book> findAllByCategoryId(@Param("categoryId") Long categoryId, Pageable pageable);
 
