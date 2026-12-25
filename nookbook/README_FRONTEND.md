@@ -16,7 +16,7 @@ flutter run -d chrome
 
 4. Xóa file `test/widget_test.dart` do `flutter create` sinh ra (nó tham chiếu MyApp cũ, sẽ báo lỗi).
 
-> `flutter create .` KHÔNG ghi đè `lib/` và `pubspec.yaml` đã có.
+> `flutter create .` KHÔNG ghi đè `lib/` và `pubspec.yaml` đã có.![alt text](image.png)
 
 ## 2. Chạy với dữ liệu giả hay backend thật
 
